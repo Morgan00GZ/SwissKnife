@@ -60,6 +60,10 @@ class TouchPrestartActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         TouchPrestart.addListener(listener)
+        // 对账：开关开着但系统值被重置（系统更新、用户手动 delete、别的工具改过）时补写一次。
+        // 这条路径是功能页文案 tp_rule_4 承诺的行为，不能只写在文案里。
+        // 内部会先看开关，关着时是空操作；写入走 Shizuku 串行队列，不阻塞界面。
+        TouchPrestart.reconcile(this)
         refresh()
     }
 

@@ -136,6 +136,11 @@ object EyeBreak {
                         gazeRunning = false
                         return@post
                     }
+                    // **采样期间链可能已经被停掉**：关开关、弹浮窗（suspended）、熄屏都会调
+                    // stopGaze()。原来这里只看屏幕状态，于是在"采样进行中"的那几秒里停链会被
+                    // 这次回调覆盖——链被重新挂上，之后每 30 秒继续起一个 sh 进程，直到下次熄屏。
+                    // 判据必须是 gazeRunning 本身：stopGaze() 把它置 false 就是"别续了"的语义。
+                    if (!gazeRunning) return@post
                     onGazeSample(attentive)
                     if (isScreenOn(still)) {
                         // 间隔在 onGazeSample 之后算：它刚更新了 streak / 暂停状态

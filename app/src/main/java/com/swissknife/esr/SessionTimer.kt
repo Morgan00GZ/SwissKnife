@@ -105,6 +105,20 @@ class SessionTimer(
         phase = TimingPhase.IDLE
     }
 
+    /**
+     * 注视信号（ESR 原版的"注视计入"入口）。
+     *
+     * **当前没有任何调用方**（2026-11-30 全量审查 grep 确认）。
+     *
+     * SwissKnife 里注视只用于 [setGazeSuspended] 的"暂停 / 恢复计时"，
+     * 不做"按注视时长计入"。所以 `gazeFresh` 永远是 false，[TimingPhase.GAZE] 与
+     * [gazeMs] 是一条**保留路径**，phase 实际只在 IDLE / SCREEN 之间切换，
+     * `effectiveMs` 恒等于 `screenMs`。
+     *
+     * 保留而不删除：它被 `SessionTimerTest` 的用例覆盖着（13 例），删掉要连带改测试；
+     * 收益只是少几十行不会执行的代码，风险大于收益。**读这段代码时按
+     * "亮屏计时 + 注视暂停"理解，不要按方法名理解。**
+     */
     fun onGazeSignal(now: Long, active: Boolean) {
         if (!initialized) {
             init(now, true)

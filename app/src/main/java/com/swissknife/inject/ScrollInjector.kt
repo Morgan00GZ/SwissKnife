@@ -26,22 +26,35 @@ object ScrollInjector {
     @Volatile
     private var dexReady = false
 
+    /** 已释放到设备上的 dex 对应的 versionCode；-1 表示还没释放过。 */
+    @Volatile
+    private var stagedVersion = -1L
+
     /**
      * 确保设备上有一份可用的 dex。
-     * 只在首次调用或本地资源版本变化时复制，之后走缓存，避免每次注入都付一次 IO。
+     *
+     * **缓存判据必须带版本号**：升级后 assets 里的 dex 会变，而 cacheDir **不会**被系统清掉。
+     * 早先只判断"文件是否存在"，结果注入器一旦改过就"升了没生效"，只能靠用户清缓存救，
+     * 而且现象是注入失败/行为仍旧，极难联想到缓存。现在暂存文件名带 versionCode，
+     * 升级后自然会用新文件；旧版本的暂存顺手删掉，不会一版留一份。
      */
     fun ensureDex(context: Context): Boolean {
-        if (dexReady) return true
+        val version = appVersionCode(context)
+        if (dexReady && stagedVersion == version) return true
         return try {
-            val staged = File(context.cacheDir, ASSET_NAME)
-            val needStage = !staged.exists() || staged.length() == 0L
-            if (needStage) {
+            val staged = File(context.cacheDir, "$ASSET_NAME.v$version")
+            if (!staged.exists() || staged.length() == 0L) {
+                context.cacheDir.listFiles { f -> f.name.startsWith("$ASSET_NAME.v") }
+                    ?.forEach { if (it.name != staged.name) it.delete() }
                 context.assets.open(ASSET_NAME).use { input ->
                     staged.outputStream().use { output -> input.copyTo(output) }
                 }
             }
             // 用外部存储做中转：应用可写、shell 可读
-            val relay = File(context.getExternalFilesDir(null) ?: context.cacheDir, ASSET_NAME)
+            val relay = File(
+                context.getExternalFilesDir(null) ?: context.cacheDir,
+                "$ASSET_NAME.v$version"
+            )
             if (!relay.exists() || relay.length() != staged.length()) {
                 staged.copyTo(relay, overwrite = true)
             }
@@ -49,11 +62,25 @@ object ScrollInjector {
                 "cp \"${relay.absolutePath}\" $REMOTE_DEX && chmod 644 $REMOTE_DEX && echo OK"
             )
             dexReady = out?.contains("OK") == true
+            if (dexReady) stagedVersion = version
             dexReady
         } catch (t: Throwable) {
             Log.w(TAG, "准备 dex 失败", t)
             false
         }
+    }
+
+    /** 取不到版本号时退回 0：至少能跑，只是升级后不会自动刷新（下次进程重启会重放）。 */
+    @Suppress("DEPRECATION")
+    private fun appVersionCode(context: Context): Long = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+    } catch (_: Throwable) {
+        0L
     }
 
     /**

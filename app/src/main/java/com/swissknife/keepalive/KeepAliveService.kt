@@ -308,6 +308,11 @@ class KeepAliveService : Service() {
     }
 
     private fun refreshNotification() {
+        // 服务已经停了就别再发通知：tick() 是 post 到主线程的，stopSelf() 之后队列里
+        // 可能还压着一条 refresh。没有这道守卫，`nm.notify` 会把刚撤掉的通知重新发出来，
+        // 留下一条"没有服务对应"的孤儿常驻通知，直到下次 notify 或重启。
+        // 只影响"已停"分支，对运行中的保活零影响。
+        if (!foregroundStarted) return
         val text = notificationText()
         val scroll = forceScrollAction()
         val clock = clockBallAction()

@@ -69,18 +69,40 @@ class ForegroundWatcherService : AccessibilityService() {
     /** 秒循环是否已挂上，防止重复 postDelayed 叠出多条链。 */
     private var clockTicking = false
 
+    /**
+     * 最近一次已知的屏幕状态（主线程读写）。
+     *
+     * 为什么需要它：灭屏时 `onScreenState(false)` 会 `removeCallbacks` 停链，但如果那一跳
+     * 已经出队正在执行，`removeCallbacks` 拦不住，它跑完会 `scheduleClockTick()` 把链重新挂上
+     * ——链在灭屏后继续每秒醒一次，直到下次亮屏。用这个标志在 runnable 开头短路即可，
+     * 不引入任何 IPC（每秒问一次 PowerManager 才是真正的浪费）。
+     */
+    private var screenOn = true
+
     /** 上次真正刷新文字的时间，用来判断循环是否被系统丢弃并兜底重挂。 */
     private var lastClockTickAt = 0L
 
     /** 只在主线程用，所以复用一份 Calendar；顺带避免每秒 new Date。 */
     private val clockCal = java.util.Calendar.getInstance()
 
-    private var downRawX = 0f
-    private var downRawY = 0f
-    private var startX = 0
-    private var startY = 0
-    private var downAt = 0L
-    private var dragging = false
+    /**
+     * 一个球的拖动状态。
+     *
+     * 两个球**各持一份**：以前共用同一组 `downRawX/startX/dragging/downAt`，
+     * 两指同时按在滑动球与时间球上时，后按下的一指会覆盖前一个球的状态，
+     * 表现为"拖着拖着球突然跳回起点"。各自一份就互不相干。
+     */
+    private class DragState {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var downAt = 0L
+        var dragging = false
+    }
+
+    private val ballDrag = DragState()
+    private val clockDrag = DragState()
 
     /** 上次检查常驻服务是否存活的时间，用于节流（避免每条事件都碰一次 AMS）。 */
     private var lastWatchdogAt = 0L
@@ -325,16 +347,30 @@ class ForegroundWatcherService : AccessibilityService() {
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val v = ball ?: return
+        // 两个球都要夹。以前只处理了滑动球，时间球在旋转/分屏后可能整块落在屏外，
+        // 而它除了长按没有别的恢复入口，用户看到的就是"时间球自己没了"。
+        clampBallInto(ball, prefs.ballX, prefs.ballY)
+        clampBallInto(clockBall, prefs.clockBallX, prefs.clockBallY)
+    }
+
+    /**
+     * 把某个球的窗口挪回当前屏幕可见范围。
+     *
+     * 目标取 Prefs 里"用户亲手放的位置"，而不是当前窗口坐标：
+     * 这样横屏被夹紧之后再转回来，会立刻回到原来那个点，不必等下次重绑。
+     * **不写回 Prefs**——用户存的是他亲手放的位置，换个方向看个视频不该把它永久改掉。
+     */
+    private fun clampBallInto(v: View?, storedX: Int, storedY: Int) {
+        if (v == null) return
         val params = v.layoutParams as? WindowManager.LayoutParams ?: return
         val dm = resources.displayMetrics
-        val size = v.width.takeIf { it > 0 } ?: dp(BALL_SIZE_DP)
-        // 目标取 Prefs 里"用户亲手放的位置"，而不是当前窗口坐标：
-        // 这样横屏被夹紧之后再转回来，会立刻回到原来那个点，不必等下次重绑。
-        val wantX = if (prefs.ballX >= 0) prefs.ballX else params.x
-        val wantY = if (prefs.ballY >= 0) prefs.ballY else params.y
-        val nx = clampTo(wantX, dm.widthPixels - size)
-        val ny = clampTo(wantY, dm.heightPixels - size)
+        // 宽高优先用实测值：时间球是胶囊（宽高不同），不能用球的直径去算
+        val w = v.width.takeIf { it > 0 } ?: params.width
+        val h = v.height.takeIf { it > 0 } ?: params.height
+        val wantX = if (storedX >= 0) storedX else params.x
+        val wantY = if (storedY >= 0) storedY else params.y
+        val nx = clampTo(wantX, dm.widthPixels - w)
+        val ny = clampTo(wantY, dm.heightPixels - h)
         if (nx == params.x && ny == params.y) return
         params.x = nx
         params.y = ny
@@ -377,12 +413,17 @@ class ForegroundWatcherService : AccessibilityService() {
         // **熄屏时链是故意停着的**（见 onScreenState），必须先用权威值确认屏幕亮着再重挂，
         // 否则看门狗会把刚停掉的链又拉起来，灭屏省电就白做了。
         // 短路顺序保证只有"看起来断了"才会问 PowerManager，正常情况零额外 IPC。
-        if (prefs.clockBallEnabled && clockBall != null &&
-            System.currentTimeMillis() - lastClockTickAt > 2_000L &&
-            isInteractive()
-        ) {
-            clockTicking = false
-            scheduleClockTick()
+        val clockStale = prefs.clockBallEnabled && clockBall != null &&
+                System.currentTimeMillis() - lastClockTickAt > 2_000L
+        if (clockStale) {
+            // 顺便用权威值修正 [screenOn]：广播可能丢，标志卡在 false 时重挂的链会被
+            // runnable 立刻短路掉，永远修不好。只有"看起来断了"才问系统，正常情况零 IPC。
+            val on = isInteractive()
+            screenOn = on
+            if (on) {
+                clockTicking = false
+                scheduleClockTick()
+            }
         }
 
         // 判据必须是"任一功能开启"，不能只看悬浮球那个开关：
@@ -564,7 +605,9 @@ class ForegroundWatcherService : AccessibilityService() {
         try {
             manager.addView(view, params)
             clockBall = view
-            if (isInteractive()) {
+            // 只问一次系统，结果同时用于"要不要起链"和秒链的屏幕标志
+            screenOn = isInteractive()
+            if (screenOn) {
                 lastClockTickAt = System.currentTimeMillis()
                 scheduleClockTick()
             } else {
@@ -600,6 +643,8 @@ class ForegroundWatcherService : AccessibilityService() {
      * 停的只是这一条链，不回影响悬浮球拖动、休息浮窗、看门狗——它们都不依赖它。
      */
     private fun onScreenState(on: Boolean) {
+        // 先记状态：球没挂时也要跟上，挂球时直接用它决定要不要起链
+        screenOn = on
         if (clockBall == null) return
         if (on) {
             // 置 false 再 schedule：这条链可能压根没挂（灭屏期间被停），也可能断了一半
@@ -633,6 +678,9 @@ class ForegroundWatcherService : AccessibilityService() {
     private val clockTickRunnable = object : Runnable {
         override fun run() {
             clockTicking = false
+            // 灭屏竞态兜底：见 [screenOn] 的注释。停链时这一跳可能已经在执行，
+            // 不短路的话它跑完会把链重新挂上，灭屏后每秒白醒一次。
+            if (!screenOn) return
             val v = clockBall ?: return
             updateClockText(v)
             scheduleClockTick()
@@ -687,23 +735,25 @@ class ForegroundWatcherService : AccessibilityService() {
     ): Boolean {
         when (e.action) {
             MotionEvent.ACTION_DOWN -> {
-                downRawX = e.rawX
-                downRawY = e.rawY
-                startX = params.x
-                startY = params.y
-                downAt = System.currentTimeMillis()
-                dragging = false
+                clockDrag.downRawX = e.rawX
+                clockDrag.downRawY = e.rawY
+                clockDrag.startX = params.x
+                clockDrag.startY = params.y
+                clockDrag.downAt = System.currentTimeMillis()
+                clockDrag.dragging = false
                 v.alpha = 1f
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val dx = (e.rawX - downRawX).toInt()
-                val dy = (e.rawY - downRawY).toInt()
-                if (!dragging && (abs(dx) > dp(6) || abs(dy) > dp(6))) dragging = true
-                if (dragging) {
-                    params.x = startX + dx
-                    params.y = startY + dy
+                val dx = (e.rawX - clockDrag.downRawX).toInt()
+                val dy = (e.rawY - clockDrag.downRawY).toInt()
+                if (!clockDrag.dragging && (abs(dx) > dp(6) || abs(dy) > dp(6))) {
+                    clockDrag.dragging = true
+                }
+                if (clockDrag.dragging) {
+                    params.x = clockDrag.startX + dx
+                    params.y = clockDrag.startY + dy
                     try {
                         wm?.updateViewLayout(v, params)
                     } catch (_: Throwable) {
@@ -714,11 +764,11 @@ class ForegroundWatcherService : AccessibilityService() {
 
             MotionEvent.ACTION_UP -> {
                 v.alpha = 0.92f
-                if (dragging) {
+                if (clockDrag.dragging) {
                     snapToEdge(v, params)
                     prefs.clockBallX = params.x
                     prefs.clockBallY = params.y
-                } else if (System.currentTimeMillis() - downAt > LONG_PRESS_MS) {
+                } else if (System.currentTimeMillis() - clockDrag.downAt > LONG_PRESS_MS) {
                     // 长按 = 只关「悬浮时间」；强制滑动的球不受影响
                     log("长按时间球（关闭悬浮时间）")
                     prefs.clockBallEnabled = false
@@ -737,23 +787,25 @@ class ForegroundWatcherService : AccessibilityService() {
     ): Boolean {
         when (e.action) {
             MotionEvent.ACTION_DOWN -> {
-                downRawX = e.rawX
-                downRawY = e.rawY
-                startX = params.x
-                startY = params.y
-                downAt = System.currentTimeMillis()
-                dragging = false
+                ballDrag.downRawX = e.rawX
+                ballDrag.downRawY = e.rawY
+                ballDrag.startX = params.x
+                ballDrag.startY = params.y
+                ballDrag.downAt = System.currentTimeMillis()
+                ballDrag.dragging = false
                 v.alpha = 1f
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val dx = (e.rawX - downRawX).toInt()
-                val dy = (e.rawY - downRawY).toInt()
-                if (!dragging && (abs(dx) > dp(6) || abs(dy) > dp(6))) dragging = true
-                if (dragging) {
-                    params.x = startX + dx
-                    params.y = startY + dy
+                val dx = (e.rawX - ballDrag.downRawX).toInt()
+                val dy = (e.rawY - ballDrag.downRawY).toInt()
+                if (!ballDrag.dragging && (abs(dx) > dp(6) || abs(dy) > dp(6))) {
+                    ballDrag.dragging = true
+                }
+                if (ballDrag.dragging) {
+                    params.x = ballDrag.startX + dx
+                    params.y = ballDrag.startY + dy
                     try {
                         wm?.updateViewLayout(v, params)
                     } catch (_: Throwable) {
@@ -764,11 +816,11 @@ class ForegroundWatcherService : AccessibilityService() {
 
             MotionEvent.ACTION_UP -> {
                 v.alpha = 0.92f
-                if (dragging) {
+                if (ballDrag.dragging) {
                     snapToEdge(v, params)
                     prefs.ballX = params.x
                     prefs.ballY = params.y
-                } else if (System.currentTimeMillis() - downAt > LONG_PRESS_MS) {
+                } else if (System.currentTimeMillis() - ballDrag.downAt > LONG_PRESS_MS) {
                     // 长按 = 关掉功能：球消失，主界面开关同步变灰
                     log("长按收起（同时关闭功能）")
                     prefs.forceScrollEnabled = false
