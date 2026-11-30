@@ -112,6 +112,15 @@
             android:label="@string/feature_bright_guard" />
 
 
+        <!-- 「关闭触摸预启动」功能页：写 system 表的 touch_prestart_opt_config，可还原。
+             不常驻、不监听事件，因此不进 anyFeatureEnabled。
+             不新增权限：复用已有的 WRITE_SETTINGS，没有则经 Shizuku。 -->
+        <activity
+            android:name=".ui.TouchPrestartActivity"
+            android:exported="false"
+            android:label="@string/feature_prestart" />
+
+
         <!-- 「空间回收」功能页：扫描 / 勾选 / 清空内容 / 汇总。
              首页只有一行入口，没有开关（它不常驻），所以也不进 anyFeatureEnabled。
              不新增任何权限：借 Shizuku 的 shell 身份读别人的 Android/data。 -->

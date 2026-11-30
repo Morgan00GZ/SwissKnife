@@ -19,12 +19,14 @@ import com.swissknife.esr.BrightGuard
 import com.swissknife.esr.EyeBreak
 import com.swissknife.keepalive.KeepAliveService
 import com.swissknife.net.Saver4G
+import com.swissknife.system.TouchPrestart
 import com.swissknife.ui.BrightGuardActivity
 import com.swissknife.ui.ClockBallActivity
 import com.swissknife.ui.EyeBreakActivity
 import com.swissknife.ui.ForceScrollActivity
 import com.swissknife.ui.Saver4GActivity
 import com.swissknife.ui.StorageCleanActivity
+import com.swissknife.ui.TouchPrestartActivity
 import rikka.shizuku.Shizuku
 
 /**
@@ -56,6 +58,7 @@ class MainActivity : BaseActivity() {
 
     /** 「悬浮时间」的开关引用：长按球关闭后回到首页必须显示为关。 */
     private var clockBallSwitch: android.widget.Switch? = null
+    private var prestartSwitch: android.widget.Switch? = null
 
     private val permissionListener =
         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
@@ -272,6 +275,24 @@ class MainActivity : BaseActivity() {
             switchRef = { saver4gSwitch = it }
         ))
 
+        // 「关闭触摸预启动」（2026-11-30 新增）。
+        // 不进 anyFeatureEnabled：它不监听事件、不需要常驻，值写进系统表就完事，
+        // 因此这里也不调 KeepAliveService.sync —— 别为一个一次性写入养一个前台服务。
+        root.addView(featureEntry(
+            titleText = getString(R.string.feature_prestart),
+            descText = getString(R.string.feature_prestart_desc),
+            initial = prefs.prestartEnabled,
+            requiredAuth = { prestartAuth() },
+            onToggle = { checked ->
+                prefs.prestartEnabled = checked
+                // 写入与还原都排进 Shizuku 的串行队列，连点开关不会交叉执行
+                TouchPrestart.onSwitchChanged(this)
+                window.decorView.post { refresh() }
+            },
+            onClick = { startActivity(Intent(this, TouchPrestartActivity::class.java)) },
+            switchRef = { prestartSwitch = it }
+        ))
+
         // 第五个功能：空间回收。
         // 这一条**不带开关**：它不常驻、不监听系统事件，只在二级页里手动执行一次截断，
         // 因此不进 anyFeatureEnabled（进了会让保活前台服务为一个手动工具白跑）。
@@ -456,6 +477,18 @@ class MainActivity : BaseActivity() {
     }
 
     /**
+     * 「关闭触摸预启动」的硬依赖：必须是 Shizuku。
+     *
+     * 2026-11-30 真机实测：持有「修改系统设置」时 `Settings.System.putString` 会
+     * **返回成功但值不变**（SettingsProvider 静默丢弃私有键），只有 shell 身份能写进去。
+     * 所以门禁只认 Shizuku，不要把用户放进一个"有权限但写不动"的开关里。
+     */
+    private fun prestartAuth(): List<String> {
+        if (ShizukuShell.hasPermission()) return emptyList()
+        return listOf(getString(R.string.label_shizuku))
+    }
+
+    /**
      * 「护眼休息」的硬依赖只有一个：无障碍服务。
      * 浮窗是 TYPE_ACCESSIBILITY_OVERLAY，只能由无障碍服务添加；按键拦截也走它。
      * Shizuku（注视检测 / 媒体暂停）与电话状态（来电阻断）都是可选增强，缺了有降级路径，
@@ -538,6 +571,7 @@ class MainActivity : BaseActivity() {
         eyeBreakSwitch?.isChecked = prefs.eyeBreakEnabled
         brightGuardSwitch?.isChecked = prefs.brightGuardEnabled
         clockBallSwitch?.isChecked = prefs.clockBallEnabled
+        prestartSwitch?.isChecked = prefs.prestartEnabled
     }
 
     private fun onShizukuClick() {

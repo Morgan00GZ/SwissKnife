@@ -248,6 +248,33 @@
     <string name="date_pattern">yyyy年M月d日 EEEE</string>
     <string name="time_pattern">a h:mm:ss</string>
 
+    <!-- ============ 功能：关闭触摸预启动（2026-11-30 新增，第七个功能） ============
+         口径（硬性）：页面必须写出"本机实测未观测到行为变化"，不能暗示开了就省电。
+         依据见 TouchPrestart 的类注释（四组取证 + Impeller 渲染证据）。 -->
+    <string name="feature_prestart">关闭触摸预启动</string>
+    <string name="feature_prestart_desc">按下图标不再提前拉起应用进程</string>
+    <string name="tp_desc">往系统表写入触摸预启动配置，让手指按下图标时不再提前拉起应用进程。写入前自动保存原值，关掉开关即还原。</string>
+    <string name="tp_switch">功能开关</string>
+    <string name="tp_on">已开启</string>
+    <string name="tp_off">已关闭</string>
+    <string name="tp_sentinel">系统配置</string>
+    <string name="tp_sentinel_yes">已写入（含禁用标记）</string>
+    <string name="tp_sentinel_no">未写入</string>
+    <string name="tp_list">黑名单</string>
+    <string name="tp_list_missing">该键不存在</string>
+    <string name="tp_list_broken">解析失败（不是标准 JSON）</string>
+    <string name="tp_list_count">%1$d 项</string>
+    <string name="tp_channel">写入通道</string>
+    <string name="tp_last">最近动作</string>
+    <string name="tp_no_record">暂无记录</string>
+    <string name="tp_raw">系统原值：%1$s</string>
+    <string name="tp_raw_missing">该键当前不存在（首次写入时创建）</string>
+    <string name="tp_rule_1">在首页打开开关即写入，关掉即还原；开关状态以系统侧实际值为准，不以开关本身为准。</string>
+    <string name="tp_rule_2">只在原值基础上追加禁用标记，不替换系统已有黑名单（本机原值里有 22 个渠道包名）。</string>
+    <string name="tp_rule_3">必须有 Shizuku：本机实测普通应用即使持有「修改系统设置」，写入也返回成功但值不变（被系统静默丢弃），只有 shell 身份能写进去。</string>
+    <string name="tp_rule_4">重启后若开关开着但系统值被重置，重新进本页会自动补写一次。</string>
+    <string name="tp_rule_5">注意：本机实测未观测到行为变化（滑动、按住图标、点击三种动作均无差异）。桌面滑动的高 CPU 来自 Flutter/Impeller 每帧重绘，与本功能无关；该机制可能随系统版本失效。</string>
+
     <!-- ============ 功能：空间回收（2026-11-12 新增，第五个功能） ============
          文案口径（硬性）：全篇不出现「删除」二字，统一用「移除（条目消失）/ 清空内容（保留空壳）」。
          为什么：2026-11-13 实测父目录组位有两种（2770 可删 / 2750 只能截断），同一个词盖不住两种结果，
