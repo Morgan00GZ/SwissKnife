@@ -296,11 +296,19 @@ object TouchPrestart {
         }
         // 同时采负一屏：它是桌面的常驻邻居，静置就吃 14-15% 单核（2026-11-30 实测），
         // 和桌面一起记，才能判断"桌面这块"的耗电里有多少是它贡献的。
+        //
+        // **进程不存在时必须给 0 而不是留空**：用户关掉负一屏后 pidof 返回空，
+        // 若直接拼成 `pai=:` 会让整行解析失败——而那正是最需要数据的一段。
+        // 统一成 `pai=none:0 0`，分析侧按 0 处理。
         val cmd = "d=\$(pidof com.miui.home); s=\$(pidof system_server); " +
                 "p=\$(pidof com.miui.personalassistant | awk '{print \$1}'); " +
-                "echo \"home=\$d:\$(awk '{print \$14\" \"\$15}' /proc/\$d/stat 2>/dev/null)\"; " +
-                "echo \"sys=\$s:\$(awk '{print \$14\" \"\$15}' /proc/\$s/stat 2>/dev/null)\"; " +
-                "echo \"pai=\$p:\$(awk '{print \$14\" \"\$15}' /proc/\$p/stat 2>/dev/null)\"; " +
+                "[ -z \"\$p\" ] && p=none; " +
+                "hv=\$(awk '{print \$14\" \"\$15}' /proc/\$d/stat 2>/dev/null); [ -z \"\$hv\" ] && hv=\"0 0\"; " +
+                "sv=\$(awk '{print \$14\" \"\$15}' /proc/\$s/stat 2>/dev/null); [ -z \"\$sv\" ] && sv=\"0 0\"; " +
+                "pv=\$(awk '{print \$14\" \"\$15}' /proc/\$p/stat 2>/dev/null); [ -z \"\$pv\" ] && pv=\"0 0\"; " +
+                "echo \"home=\$d:\$hv\"; " +
+                "echo \"sys=\$s:\$sv\"; " +
+                "echo \"pai=\$p:\$pv\"; " +
                 "echo \"cpu=\$(awk '/^cpu /{b=\$2+\$3+\$4+\$7; t=\$2+\$3+\$4+\$5+\$6+\$7+\$8; print b\" \"t}' /proc/stat)\"; " +
                 "echo \"up=\$(cut -d' ' -f1 /proc/uptime)\""
         val out = ShizukuShell.execSync(cmd)
@@ -319,10 +327,11 @@ object TouchPrestart {
 
     /** 从采样输出里取某个进程的累计 CPU 秒数（jiffies ÷ 100）；取不到返回 "—"。 */
     private fun cpuSeconds(out: String, prefix: String): String {
-        val m = Regex("$prefix\\d+:(\\d+) (\\d+)").find(out) ?: return "—"
-        val ticks = m.groupValues[1].toLongOrNull() ?: 0L
-        val ticks2 = m.groupValues[2].toLongOrNull() ?: 0L
-        return "%.1f".format((ticks + ticks2) / 100.0)
+        // pid 可能是 none（进程不在），所以要容忍非数字
+        val m = Regex("$prefix(\\S+?):(\\d+) (\\d+)").find(out) ?: return "—"
+        val a = m.groupValues[2].toLongOrNull() ?: 0L
+        val b = m.groupValues[3].toLongOrNull() ?: 0L
+        return "%.1f".format((a + b) / 100.0)
     }
 
     /**
