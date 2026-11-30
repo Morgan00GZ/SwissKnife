@@ -294,9 +294,13 @@ object TouchPrestart {
             log(context, "采样跳过（无 Shizuku，读不到系统进程）")
             return
         }
+        // 同时采负一屏：它是桌面的常驻邻居，静置就吃 14-15% 单核（2026-11-30 实测），
+        // 和桌面一起记，才能判断"桌面这块"的耗电里有多少是它贡献的。
         val cmd = "d=\$(pidof com.miui.home); s=\$(pidof system_server); " +
+                "p=\$(pidof com.miui.personalassistant | awk '{print \$1}'); " +
                 "echo \"home=\$d:\$(awk '{print \$14\" \"\$15}' /proc/\$d/stat 2>/dev/null)\"; " +
                 "echo \"sys=\$s:\$(awk '{print \$14\" \"\$15}' /proc/\$s/stat 2>/dev/null)\"; " +
+                "echo \"pai=\$p:\$(awk '{print \$14\" \"\$15}' /proc/\$p/stat 2>/dev/null)\"; " +
                 "echo \"cpu=\$(awk '/^cpu /{b=\$2+\$3+\$4+\$7; t=\$2+\$3+\$4+\$5+\$6+\$7+\$8; print b\" \"t}' /proc/stat)\"; " +
                 "echo \"up=\$(cut -d' ' -f1 /proc/uptime)\""
         val out = ShizukuShell.execSync(cmd)
@@ -307,10 +311,18 @@ object TouchPrestart {
         val flat = out.replace("\r", "").trim().replace("\n", " | ")
         val on = if (prefs.prestartEnabled) "开" else "关"
         prefs.prestartSamples = prefs.prestartSamples + 1
-        prefs.prestartLastSample = "$on · $phase · $flat".let {
-            if (it.length > 220) it.take(220) + "…" else it
-        }
+        // 页面上只放可读摘要，原始行留在日志里给分析脚本用
+        prefs.prestartLastSample = "$on · $phase · 桌面 ${cpuSeconds(out, "home=")}s · " +
+                "负一屏 ${cpuSeconds(out, "pai=")}s · system ${cpuSeconds(out, "sys=")}s"
         log(context, "采样 状态=$on 阶段=$phase $flat")
+    }
+
+    /** 从采样输出里取某个进程的累计 CPU 秒数（jiffies ÷ 100）；取不到返回 "—"。 */
+    private fun cpuSeconds(out: String, prefix: String): String {
+        val m = Regex("$prefix\\d+:(\\d+) (\\d+)").find(out) ?: return "—"
+        val ticks = m.groupValues[1].toLongOrNull() ?: 0L
+        val ticks2 = m.groupValues[2].toLongOrNull() ?: 0L
+        return "%.1f".format((ticks + ticks2) / 100.0)
     }
 
     /**
