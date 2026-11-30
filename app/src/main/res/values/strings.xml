@@ -274,6 +274,14 @@
     <string name="tp_rule_3">必须有 Shizuku：本机实测普通应用即使持有「修改系统设置」，写入也返回成功但值不变（被系统静默丢弃），只有 shell 身份能写进去。</string>
     <string name="tp_rule_4">重启后若开关开着但系统值被重置，重新进本页会自动补写一次。</string>
     <string name="tp_rule_5">注意：本机实测未观测到行为变化（滑动、按住图标、点击三种动作均无差异）。桌面滑动的高 CPU 来自 Flutter/Impeller 每帧重绘，与本功能无关；该机制可能随系统版本失效。</string>
+    <string name="tp_rule_6">「效果记录」在每次切换开关时自动取一次 CPU 快照，也可手动记。攒几天后看「开」与「关」两段里桌面与 system_server 的占用比重：两者没有差别，就说明这个功能确实没用。</string>
+    <string name="tp_sample_section">效果记录</string>
+    <string name="tp_samples">采样条数</string>
+    <string name="tp_samples_value">%1$d 条</string>
+    <string name="tp_sample_last">最近采样</string>
+    <string name="tp_sample_none">还没有采样：切换一次开关，或点下面的按钮</string>
+    <string name="tp_sample_btn">记录一次</string>
+    <string name="tp_sample_toast">已记录，数据写入应用日志</string>
 
     <!-- ============ 功能：空间回收（2026-11-12 新增，第五个功能） ============
          文案口径（硬性）：全篇不出现「删除」二字，统一用「移除（条目消失）/ 清空内容（保留空壳）」。

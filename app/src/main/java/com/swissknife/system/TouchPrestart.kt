@@ -228,6 +228,7 @@ object TouchPrestart {
             // 两处都写「关闭」会让人以为功能被关了。这里只说"写入了什么"。
             prefs.prestartLastEvent = stamp("已写入禁用标记")
             log(context, "写入成功：黑名单 ${blacklistSize(after)} 项")
+            recordSample(context, prefs, "写入后")
         } else {
             prefs.prestartApplied = false
             prefs.prestartLastEvent = stamp("写入失败（回读未生效）")
@@ -249,10 +250,67 @@ object TouchPrestart {
             prefs.prestartApplied = false
             prefs.prestartLastEvent = stamp("已还原为原值")
             log(context, "还原成功：${if (expectNull) "已删除该键" else shorten(after)}")
+            recordSample(context, prefs, "还原后")
         } else {
             prefs.prestartLastEvent = stamp("还原失败（回读与预期不符）")
             log(context, "还原失败：预期=${if (expectNull) "键不存在" else shorten(original)} 回读=${shorten(after)}")
         }
+    }
+
+    // ---------------- CPU 采样（用于事后判定功能到底有没有效果） ----------------
+
+    /** 手动记一次采样（功能页按钮），与切换时的自动采样同一口径。 */
+    fun manualSample(context: Context) {
+        val app = context.applicationContext
+        val prefs = Prefs(app)
+        ShizukuShell.submit {
+            recordSample(app, prefs, "手动")
+            notifyChanged()
+        }
+    }
+
+    /**
+     * 取一次 CPU 快照并落盘。
+     *
+     * ## 为什么只在开关切换 / 手动时采，不做定时轮询
+     *
+     * 这个实验的分段点就是开关切换那一刻。两次快照相减 = 该时段的总 CPU，
+     * 再除以时段时长 = 那段时间的平均占用。开着的时段与关着的时段各算一份，直接可比。
+     * 定时轮询只会多耗电，换不来更准的结论。
+     *
+     * ## 指标口径
+     *
+     * 取 `桌面 CPU / 整机忙时` 而不是绝对 CPU 秒：两段的使用强度不可能一样，
+     * 归一化之后"桌面在整机里占多大比重"才可比。同时记 `system_server`，
+     * 因为预启动的调度开销会落在这里而不是桌面自己身上。
+     *
+     * 必须经 Shizuku：普通应用读不到别的进程的 `/proc/<pid>/stat`（hidepid）。
+     *
+     * 落盘格式（一行，事后按空格切分）：
+     * `[预启动] 采样 状态=开 阶段=写入后 home=5949:16210 5134 | sys=3504:70337 53349 | cpu=1513705 10227306 | up=15074.65`
+     */
+    private fun recordSample(context: Context, prefs: Prefs, phase: String) {
+        if (!ShizukuShell.hasPermission()) {
+            log(context, "采样跳过（无 Shizuku，读不到系统进程）")
+            return
+        }
+        val cmd = "d=\$(pidof com.miui.home); s=\$(pidof system_server); " +
+                "echo \"home=\$d:\$(awk '{print \$14\" \"\$15}' /proc/\$d/stat 2>/dev/null)\"; " +
+                "echo \"sys=\$s:\$(awk '{print \$14\" \"\$15}' /proc/\$s/stat 2>/dev/null)\"; " +
+                "echo \"cpu=\$(awk '/^cpu /{b=\$2+\$3+\$4+\$7; t=\$2+\$3+\$4+\$5+\$6+\$7+\$8; print b\" \"t}' /proc/stat)\"; " +
+                "echo \"up=\$(cut -d' ' -f1 /proc/uptime)\""
+        val out = ShizukuShell.execSync(cmd)
+        if (out.isNullOrBlank()) {
+            log(context, "采样失败：命令无输出")
+            return
+        }
+        val flat = out.replace("\r", "").trim().replace("\n", " | ")
+        val on = if (prefs.prestartEnabled) "开" else "关"
+        prefs.prestartSamples = prefs.prestartSamples + 1
+        prefs.prestartLastSample = "$on · $phase · $flat".let {
+            if (it.length > 220) it.take(220) + "…" else it
+        }
+        log(context, "采样 状态=$on 阶段=$phase $flat")
     }
 
     /**

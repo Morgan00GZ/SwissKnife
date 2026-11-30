@@ -80,6 +80,21 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString(KEY_PRESTART_LAST, v).apply()
 
     /**
+     * 已记录的 CPU 采样条数（用于页面显示"攒了多少数据"）。
+     *
+     * 采样只在**开关切换那一刻**做一次，不做定时轮询：切换时刻就是这个实验的分段点，
+     * 开着的时段与关着的时段各自形成一段，段内平均 CPU 率用两次快照之差即可算出。
+     */
+    var prestartSamples: Int
+        get() = sp.getInt(KEY_PRESTART_SAMPLES, 0)
+        set(v) = sp.edit().putInt(KEY_PRESTART_SAMPLES, v).apply()
+
+    /** 最近一次采样的可读摘要，供功能页展示。 */
+    var prestartLastSample: String
+        get() = sp.getString(KEY_PRESTART_SAMPLE_LAST, "") ?: ""
+        set(v) = sp.edit().putString(KEY_PRESTART_SAMPLE_LAST, v).apply()
+
+    /**
      * 是否有任一功能处于开启状态。
      *
      * 这是**保活服务的唯一判据**：有功能在用就常驻，全部关闭就停掉自己。
@@ -289,6 +304,8 @@ class Prefs(context: Context) {
         const val KEY_PRESTART_ORIGINAL = "prestart_original"
         const val KEY_PRESTART_APPLIED = "prestart_applied"
         const val KEY_PRESTART_LAST = "prestart_last_event"
+        const val KEY_PRESTART_SAMPLES = "prestart_samples"
+        const val KEY_PRESTART_SAMPLE_LAST = "prestart_sample_last"
         const val KEY_CLEAN_LAST_FREED = "clean_last_freed"
         const val KEY_CLEAN_LAST_EVENT = "clean_last_event"
         const val KEY_CLEAN_MANUAL_PATH = "clean_manual_path"

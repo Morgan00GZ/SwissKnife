@@ -39,6 +39,8 @@ class TouchPrestartActivity : BaseActivity() {
     private lateinit var listValue: TextView
     private lateinit var channelValue: TextView
     private lateinit var lastValue: TextView
+    private lateinit var sampleNote: TextView
+    private lateinit var samplesValue: TextView
     private lateinit var rawValue: TextView
     private lateinit var writeValue: TextView
     private lateinit var shizukuValue: TextView
@@ -76,8 +78,19 @@ class TouchPrestartActivity : BaseActivity() {
         sentinelValue = page.status(getString(R.string.tp_sentinel))
         listValue = page.status(getString(R.string.tp_list))
         channelValue = page.status(getString(R.string.tp_channel))
+        samplesValue = page.status(getString(R.string.tp_samples))
         lastValue = page.note()
+        sampleNote = page.note()
         rawValue = page.raw()
+
+        // 效果记录：一条按钮，先取一次快照。切换开关时也会自动记，这里只是让用户能随时打点。
+        val box = page.content(R.string.tp_sample_section)
+        box.addView(
+            actionButton(getString(R.string.tp_sample_btn)) {
+                TouchPrestart.manualSample(this)
+                toast(getString(R.string.tp_sample_toast))
+            }
+        )
 
         // 依赖：本机实测直写无效，真正能写进去的只有 Shizuku，所以它排第一。
         // 「修改系统设置」仍列出来（别的 ROM 上可能可用），但状态与结论以回读为准。
@@ -90,6 +103,7 @@ class TouchPrestartActivity : BaseActivity() {
                 getString(R.string.tp_rule_2),
                 getString(R.string.tp_rule_3),
                 getString(R.string.tp_rule_4),
+                getString(R.string.tp_rule_6),
                 getString(R.string.tp_rule_5)
             )
         )
@@ -166,6 +180,15 @@ class TouchPrestartActivity : BaseActivity() {
         val last = prefs.prestartLastEvent
         lastValue.text = getString(R.string.tp_last) + "：" +
                 (if (last.isBlank()) getString(R.string.tp_no_record) else last)
+
+        setStatus(
+            samplesValue,
+            getString(R.string.tp_samples_value, prefs.prestartSamples),
+            if (prefs.prestartSamples > 0) Tone.OK else Tone.MUTED
+        )
+        val sample = prefs.prestartLastSample
+        sampleNote.text = getString(R.string.tp_sample_last) + "：" +
+                (if (sample.isBlank()) getString(R.string.tp_sample_none) else sample)
 
         rawValue.text = if (raw == null) {
             getString(R.string.tp_raw_missing)
