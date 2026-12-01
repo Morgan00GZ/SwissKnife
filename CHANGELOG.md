@@ -10,6 +10,53 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); version numbers 
 
 ---
 
+## [0.8] — 2026-12-01
+
+No user-facing feature changes. Seven correctness fixes from a full source review, plus the
+withdrawal of a touch-prestart switch that was built during development and never released.
+Every fix sits on an abnormal path (service stopped, screen-off instant, rotation, app upgrade),
+so normal operation and the keep-alive chain are unchanged from v0.7.
+
+没有面向用户的功能变化。七个正确性修复，来自一次全量源码审查；另加一项开发期引入、从未发布的
+「触摸预启动」开关下架。七项修复全部落在异常路径上（服务已停、灭屏瞬间、旋转、应用升级），
+正常使用与保活链路和 v0.7 一致。
+
+### Fixed / 修复
+
+- **Gaze probe could restart itself after being stopped.** The callback only checked `isScreenOn`, never `gazeRunning`. Turning the feature off (or the break overlay appearing) while a sample was in flight let the callback re-post the chain, spawning a `sh` process every 30 s until the screen went off. Verified: stopped inside the sampling window, 0 samples in the following 60 s.
+  **注视采样被停后会自己复活**。回调只看屏幕状态、不看 `gazeRunning`。在采样**进行中的那几秒**关掉开关或弹出浮窗，回调会把链重新挂上，之后每 30 秒起一个 `sh` 进程直到熄屏。验证：采样窗口内关闭，之后 60 秒零采样。
+
+- **Clock ball could land outside the screen after rotation.** `onConfigurationChanged` only clamped the force-scroll ball; the clock ball is a wider capsule and stayed at its portrait coordinates. Verified: portrait `y=2307` → landscape `y=1065` (= 1220 − 155), back to `y=2307` on restore.
+  **旋转后时间球跑到屏外**。`onConfigurationChanged` 只夹了滑动球，时间球仍停在竖屏坐标。验证：竖屏 `y=2307` → 横屏夹到 `y=1065`，转回竖屏复原。
+
+- **Notification could come back after the service stopped.** `refreshNotification()` did not check `foregroundStarted`; a heartbeat queued at the moment of `stopSelf()` re-posted the ongoing notification, leaving an orphan. The guard only affects the already-stopped branch.
+  **服务停止后通知复活**。`refreshNotification()` 没检查 `foregroundStarted`，`stopSelf()` 瞬间排队的心跳会把常驻通知重新发出来。守卫只影响「服务已停」分支，运行中的保活路径未动。
+
+- **Injector kept running a stale dex after upgrade.** `ensureDex()` decided by file existence alone, so a changed injector silently never took effect until cache was cleared. The staged name now carries `versionCode` and stale copies are removed.
+  **升级后注入器仍跑旧 dex**。`ensureDex()` 只看文件是否存在，改过的注入器会静默不生效直到清缓存。暂存文件名改为带 `versionCode`，并清理旧副本。
+
+- **Clock tick chain survived the screen going off.** A tick executing during the off-transition could re-post itself. Short-circuited by a flag maintained from the screen broadcast, corrected by the watchdog on stall.
+  **灭屏瞬间秒链续命**。灭屏瞬间正在执行的那一跳会把自己再挂上。改由屏幕广播维护的标志短路，看门狗发现链断时修正。
+
+- **Two floating balls shared one drag state.** Two fingers pressing both balls overwrote each other's drag origin. Each ball now carries its own `DragState`.
+  **两个球共用拖动状态**。两指同时按会互相覆盖拖动原点。改为各自持有 `DragState`。
+
+- **Dead path annotated.** `SessionTimer.onGazeSignal` has no caller; kept but documented, since removing it would touch a state machine locked by 13 unit tests for no behavioural gain.
+  **死路径标注**。`SessionTimer.onGazeSignal` 没有调用方，保留但写明；删掉会动到被 13 个单测锁定的状态机且无收益。
+
+### Removed / 下架
+
+- **「关闭触摸预启动」** — added during development, never released. Four independent measurements on this device found no observable effect: sliding 20 s and press-holding 3 s both produced zero new processes (`startSeq` unchanged), sliding 33 s produced 17 major faults (~68 KB), and an equal-length A/B (95.9 s vs 95.7 s, same gesture) gave launcher −0.4 pp and system_server −0.6 pp — negative, i.e. noise. The launcher's 32 % CPU while scrolling is Flutter/Impeller re-rendering every frame, unrelated to pre-start. Code, strings, entry, manifest declaration and the analysis script removed; the system setting written during testing was restored to its original value before removal.
+  **「关闭触摸预启动」** —— 开发期引入、从未发布。本机四组测量均无可观测效果：滑动 20 秒与按住图标 3 秒都零新进程，滑动 33 秒仅 17 次 major fault（约 68 KB），等长 A/B 对照差值为负（噪声）。桌面滑动的 32% CPU 来自 Impeller 每帧重绘。代码、文案、入口、清单声明、分析脚本全部移除；测试期间写入的系统值在删除前已还原。
+
+### Upgrade notes / 升级说明
+
+Direct install over `0.8-dev` works (same `versionCode` 8). `versionCode` did not go backwards, so
+**do not downgrade to v0.7** — it lacks all seven fixes above.
+
+可直接覆盖安装 `0.8-dev`（`versionCode` 同为 8）。`versionCode` 未回退，**不要降级到 v0.7**，那一版缺上面七项修复。
+
+
 ## [0.7] — 2026-11-20
 
 No new features — this is a maintenance release with three parts: a **correctness fix** for the

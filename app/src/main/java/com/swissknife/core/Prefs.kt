@@ -50,51 +50,6 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean(KEY_CLOCK_ENABLED, v).apply()
 
     /**
-     * 「关闭触摸预启动」开关：往 system 表的 `touch_prestart_opt_config` 里追加禁用哨兵。
-     *
-     * **刻意不并入 [anyFeatureEnabled]**：这个功能不监听任何事件、不需要常驻进程，
-     * 值写进系统表就完事。并进保活判据只会让前台服务为一个一次性动作白跑。
-     */
-    var prestartEnabled: Boolean
-        get() = sp.getBoolean(KEY_PRESTART_ENABLED, false)
-        set(v) = sp.edit().putBoolean(KEY_PRESTART_ENABLED, v).apply()
-
-    /**
-     * 写入前读到的原始值，还原的唯一依据。
-     *
-     * 空串 = 从未记录；[com.swissknife.system.TouchPrestart.ORIGINAL_NULL] = 当时这个键**不存在**，
-     * 还原时要删除而不是写回空串（写空串会留下一个脏行）。
-     */
-    var prestartOriginal: String
-        get() = sp.getString(KEY_PRESTART_ORIGINAL, "") ?: ""
-        set(v) = sp.edit().putString(KEY_PRESTART_ORIGINAL, v).apply()
-
-    /** 当前是否处于"由本应用写入"的状态；进程被杀后靠它判断能不能还原。 */
-    var prestartApplied: Boolean
-        get() = sp.getBoolean(KEY_PRESTART_APPLIED, false)
-        set(v) = sp.edit().putBoolean(KEY_PRESTART_APPLIED, v).apply()
-
-    /** 最近一次动作描述，形如「11-30 10:20 已关闭触摸预启动」。 */
-    var prestartLastEvent: String
-        get() = sp.getString(KEY_PRESTART_LAST, "") ?: ""
-        set(v) = sp.edit().putString(KEY_PRESTART_LAST, v).apply()
-
-    /**
-     * 已记录的 CPU 采样条数（用于页面显示"攒了多少数据"）。
-     *
-     * 采样只在**开关切换那一刻**做一次，不做定时轮询：切换时刻就是这个实验的分段点，
-     * 开着的时段与关着的时段各自形成一段，段内平均 CPU 率用两次快照之差即可算出。
-     */
-    var prestartSamples: Int
-        get() = sp.getInt(KEY_PRESTART_SAMPLES, 0)
-        set(v) = sp.edit().putInt(KEY_PRESTART_SAMPLES, v).apply()
-
-    /** 最近一次采样的可读摘要，供功能页展示。 */
-    var prestartLastSample: String
-        get() = sp.getString(KEY_PRESTART_SAMPLE_LAST, "") ?: ""
-        set(v) = sp.edit().putString(KEY_PRESTART_SAMPLE_LAST, v).apply()
-
-    /**
      * 是否有任一功能处于开启状态。
      *
      * 这是**保活服务的唯一判据**：有功能在用就常驻，全部关闭就停掉自己。
@@ -300,12 +255,6 @@ class Prefs(context: Context) {
         const val KEY_CLOCK_ENABLED = "clock_ball_enabled"
         const val KEY_CLOCK_X = "clock_ball_x"
         const val KEY_CLOCK_Y = "clock_ball_y"
-        const val KEY_PRESTART_ENABLED = "prestart_enabled"
-        const val KEY_PRESTART_ORIGINAL = "prestart_original"
-        const val KEY_PRESTART_APPLIED = "prestart_applied"
-        const val KEY_PRESTART_LAST = "prestart_last_event"
-        const val KEY_PRESTART_SAMPLES = "prestart_samples"
-        const val KEY_PRESTART_SAMPLE_LAST = "prestart_sample_last"
         const val KEY_CLEAN_LAST_FREED = "clean_last_freed"
         const val KEY_CLEAN_LAST_EVENT = "clean_last_event"
         const val KEY_CLEAN_MANUAL_PATH = "clean_manual_path"

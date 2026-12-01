@@ -14,7 +14,7 @@ android {
         versionCode = 8
         // 开发过程中的版本一律带 -dev 后缀，发版时去掉后缀并打 tag（用户 2026-11-30 指出本约定）。
         // 目的：装机后的包能一眼看出"这是没发版的开发包"，避免与 snapshots/ 里的正式包混淆。
-        versionName = "0.8-dev"
+        versionName = "0.8"
     }
 
     buildTypes {
