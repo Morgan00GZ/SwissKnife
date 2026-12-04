@@ -15,12 +15,14 @@ import com.swissknife.access.ForegroundWatcherService
 import com.swissknife.core.BaseActivity
 import com.swissknife.core.Prefs
 import com.swissknife.core.ShizukuShell
+import com.swissknife.dev.DevMode
 import com.swissknife.esr.BrightGuard
 import com.swissknife.esr.EyeBreak
 import com.swissknife.keepalive.KeepAliveService
 import com.swissknife.net.Saver4G
 import com.swissknife.ui.BrightGuardActivity
 import com.swissknife.ui.ClockBallActivity
+import com.swissknife.ui.DevModeActivity
 import com.swissknife.ui.EyeBreakActivity
 import com.swissknife.ui.ForceScrollActivity
 import com.swissknife.ui.Saver4GActivity
@@ -56,6 +58,9 @@ class MainActivity : BaseActivity() {
 
     /** 「悬浮时间」的开关引用：长按球关闭后回到首页必须显示为关。 */
     private var clockBallSwitch: android.widget.Switch? = null
+
+    /** 「开发模式」的开关引用，同样需要回读。 */
+    private var devModeSwitch: android.widget.Switch? = null
 
     private val permissionListener =
         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
@@ -272,6 +277,24 @@ class MainActivity : BaseActivity() {
             switchRef = { saver4gSwitch = it }
         ))
 
+        // 第六个功能：开发模式（2026-12-04）。
+        // 依赖 Shizuku（写 Global 设置），不需要无障碍——别为了省事让它跟着「强制滑动」要权限。
+        root.addView(featureEntry(
+            titleText = getString(R.string.feature_dev_mode),
+            descText = getString(R.string.feature_dev_mode_desc),
+            initial = prefs.devModeEnabled,
+            requiredAuth = { devModeAuth() },
+            onToggle = { checked ->
+                prefs.devModeEnabled = checked
+                // 关掉时立即还原：拔线那一刻可能收不到广播（进程被冻结），不能等
+                DevMode.onSwitchChanged(this)
+                KeepAliveService.sync(this)
+                window.decorView.post { refresh() }
+            },
+            onClick = { startActivity(Intent(this, DevModeActivity::class.java)) },
+            switchRef = { devModeSwitch = it }
+        ))
+
         // 第五个功能：空间回收。
         // 这一条**不带开关**：它不常驻、不监听系统事件，只在二级页里手动执行一次截断，
         // 因此不进 anyFeatureEnabled（进了会让保活前台服务为一个手动工具白跑）。
@@ -456,6 +479,21 @@ class MainActivity : BaseActivity() {
     }
 
     /**
+     * 「开发模式」只需要 Shizuku：它改的是 `Settings.Global` 里的
+     * `stay_on_while_plugged_in`，那是系统级设置，应用自身没有写入权限。
+     *
+     * 读取（USB 调试开关、当前值）不需要任何权限，所以没有第二条依赖。
+     * 也**不需要无障碍**——本功能不碰悬浮球，不监听界面事件。
+     */
+    private fun devModeAuth(): List<String> {
+        val missing = mutableListOf<String>()
+        if (!ShizukuShell.isAvailable() || !ShizukuShell.hasPermission()) {
+            missing.add(getString(R.string.label_shizuku))
+        }
+        return missing
+    }
+
+    /**
      * 「护眼休息」的硬依赖只有一个：无障碍服务。
      * 浮窗是 TYPE_ACCESSIBILITY_OVERLAY，只能由无障碍服务添加；按键拦截也走它。
      * Shizuku（注视检测 / 媒体暂停）与电话状态（来电阻断）都是可选增强，缺了有降级路径，
@@ -535,6 +573,7 @@ class MainActivity : BaseActivity() {
         // 不回读就会出现"开关显示关闭、球却在屏幕上"的矛盾。
         forceScrollSwitch?.isChecked = prefs.forceScrollEnabled
         saver4gSwitch?.isChecked = prefs.saver4gEnabled
+        devModeSwitch?.isChecked = prefs.devModeEnabled
         eyeBreakSwitch?.isChecked = prefs.eyeBreakEnabled
         brightGuardSwitch?.isChecked = prefs.brightGuardEnabled
         clockBallSwitch?.isChecked = prefs.clockBallEnabled
