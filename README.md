@@ -2,7 +2,7 @@
 
 A small collection of system-level Android utilities driven by Shizuku. Four features so far (listed in the order they appear in the app): **Eye Break** — a full-screen rest overlay appears once continuous screen time reaches a threshold; **Minimum Brightness** — brightness is pulled back up whenever it is dragged below the floor you set; **Force Scroll** — when a video ad locks touch input during its countdown, one tap on the floating ball injects a single scroll and gets you past the ad; **Extreme Saver** — while the system is in battery-saver mode, the phone is dropped from 5G to 4G and restored afterwards. No root required.
 
-一组由 Shizuku 驱动的系统级安卓小工具。目前有六个功能（按应用内顺序）：**护眼休息** —— 连续用眼到阈值铺一层全屏休息浮窗；**最低亮度守护** —— 亮度被调得低于你设的下限时自动拉回；**强制滑动** —— 视频广告倒计时期间会锁住触摸，点一下屏幕边缘的悬浮球即可补一次滑动；**悬浮时间** —— 屏幕上再挂一个红字小球显示时分秒，与强制滑动完全独立；**极致省电** —— 省电模式期间自动把网络从 5G 降到 4G，退出省电再还原；**空间回收** —— 借 Shizuku 的 shell 权限清掉其他应用 `Android/data` 下的大文件与缓存类目录，能删就删、删不掉才把内容抹零。无需 root。
+一组由 Shizuku 驱动的系统级安卓小工具。目前有七个功能（按应用内顺序）：**护眼休息** —— 连续用眼到阈值铺一层全屏休息浮窗；**最低亮度守护** —— 亮度被调得低于你设的下限时自动拉回；**强制滑动** —— 视频广告倒计时期间会锁住触摸，点一下屏幕边缘的悬浮球即可补一次滑动；**悬浮时间** —— 屏幕上再挂一个红字小球显示时分秒，与强制滑动完全独立；**极致省电** —— 省电模式期间自动把网络从 5G 降到 4G，退出省电再还原；**调试模式** —— USB 调试打开、数据线真的连上电脑时自动打开开发者选项的「不锁定屏幕」，拔掉就关；**空间回收** —— 借 Shizuku 的 shell 权限清掉其他应用 `Android/data` 下的大文件与缓存类目录，能删就删、删不掉才把内容抹零。无需 root。
 
 ---
 
@@ -35,6 +35,7 @@ The app draws a small translucent ball on top of everything, in a window created
 | One quiet notification | 一条安静的通知 | A single `IMPORTANCE_MIN` notification says what is running: `3 项运行中 · 连续用眼 12 分钟（未注视）`, plus at most one thing that actually needs you. Colours, sounds and badges are off. 只有一条最低优先级的通知，说明现在在跑什么；最多再跟一条「需要你动手」的事项，无声音、无振动、无角标 |
 | Suspended clock ball | 悬浮时间 | A **second, fully independent** ball showing `HH:mm:ss` in 24-hour form, red text at 24 sp. Its size follows the font instead of a fixed diameter — height = font line height + 8 dp, width = the widest string `88:88:88` + 14 dp — so the pill hugs the digits with no empty margin. Refreshes once a second, aligned to the second boundary; writes are skipped while the screen is off, and the 30-second watch-dog re-arms the tick if the system dropped the handler message. Drag to move, long-press 600 ms to turn it off — its own switch, position and lifetime; the force-scroll ball is never touched. 第二个**完全独立**的球，红字 24sp 显示 24 小时制时分秒。尺寸跟着字体算而不是固定直径——高度 = 字体行高 + 8dp，宽度 = 最长串 `88:88:88` + 14dp，所以胶囊刚好包住数字、不留空白边。每秒对齐整秒刷新，灭屏不写文字，看门狗发现秒针停摆会重挂。可拖动、长按 600ms 关闭；它有自己的开关、位置与生命周期，关它不影响强制滑动的球 |
 | Drop 5G while in battery saver | 极致省电 | Entering battery-saver mode cuts the default SIM from "5G-capable" to "4G and below"; leaving it writes the captured original value back. No new permission, no accessibility dependency. 进入省电模式时把默认卡从「含 5G」降到「只到 4G」，退出时写回原值。不新增权限，不依赖无障碍 |
+| Stay awake while debugging | 调试模式 | Three signals must agree before anything happens: `ADB_ENABLED` is on, `dumpsys usb` reports `connected=true` with `usb_data_status=enabled` and `data_role=device`, and `init.svc.adbd` is `running`. Then the developer option **Stay awake** is switched on (bitmask `7`); unplugging, turning USB debugging off, or turning the switch off writes `0`. Chargers and charge-only cables never enumerate USB, so they never trigger it. Reads are permission-free; writes go through Shizuku (`settings put global`). No new permission, no accessibility dependency. 三个信号同时成立才动手：USB 调试开关为开、`dumpsys usb` 显示已连接且数据为 device 角色、`adbd` 正在跑。之后打开开发者选项的「不锁定屏幕」（位掩码 `7`）；拔线 / 关 USB 调试 / 关开关写 `0`。充电器与只有充电功能的线不会枚举 USB，因此不会误触发。读取不需要权限，写入走 Shizuku。不新增权限，不依赖无障碍 |
 | Full-screen rest overlay | 护眼休息 | Accumulates screen-on (or gaze) time; at the threshold it covers the screen with a countdown, swallows Back / Home / Recents, and dismisses itself when the countdown ends. Between 22:00 and 08:00 the gaze probe is skipped entirely — screen-on time simply counts. 累计亮屏（或注视）时长，到阈值铺一层全屏倒计时浮窗，期间吞掉返回 / Home / 最近任务，倒计时结束自动收起。**22:00–08:00 不判注视，亮屏就计时**（夜间光照低，AON 判不准） |
 | Minimum brightness floor | 最低亮度守护 | A `ContentObserver` on `SCREEN_BRIGHTNESS`: below your floor it is written back immediately, above it nothing happens. No accessibility dependency. 监听系统亮度，低于你设的下限立刻写回，高于下限完全不干预。不依赖无障碍 |
 | Hidden from Recents | 不进最近任务 | `android:excludeFromRecents="true"` on the launcher activity, so the tool never leaves a card in the task switcher. 声明在 launcher Activity 上，应用不会在「最近任务」里留下卡片 |
@@ -52,6 +53,7 @@ The app draws a small translucent ball on top of everything, in a window created
 MainActivity ────────────── 授权状态、功能开关、动态注册快捷方式
   ├─ ForceScrollActivity ─── feature page: status / dependencies / how-to
   ├─ Saver4GActivity ────── feature page: same layout (BaseActivity.featurePage)
+  ├─ DebugModeActivity ──── feature page: USB / PC link / stay-awake status
   ├─ EyeBreakActivity ───── feature page + 调参（阈值分钟）
   ├─ BrightGuardActivity ── feature page + 调参（亮度下限）
   └─ StorageCleanActivity ─ feature page + 列表（勾选）+ 手输路径（手动工具，无开关）
@@ -263,8 +265,8 @@ Then, in order:
    **无障碍服务** 行 → 在系统设置里启用「瑞士军刀」。
 3. Turn on the **强制滑动** switch — the ball appears. For **极致省电** only step 1 is required: it never needs the accessibility service or the ball.
    打开 **强制滑动** 开关 —— 球出现。**极致省电** 只需要第 1 步：它不需要无障碍服务，也不需要球。
-4. **护眼休息** needs steps 1–2 (the overlay is an accessibility overlay). **最低亮度守护** needs neither: grant **修改系统设置** (or keep Shizuku) and turn it on.
-   **护眼休息** 需要第 1–2 步（浮窗是无障碍浮窗）。**最低亮度守护** 两样都不需要：授权**修改系统设置**（或保持 Shizuku 在线）后打开开关即可。
+4. **护眼休息** needs steps 1–2 (the overlay is an accessibility overlay). **最低亮度守护** needs neither: grant **修改系统设置** (or keep Shizuku) and turn it on. **调试模式** needs step 1 only.
+   **护眼休息** 需要第 1–2 步（浮窗是无障碍浮窗）。**最低亮度守护** 两样都不需要：授权**修改系统设置**（或保持 Shizuku 在线）后打开开关即可。**调试模式** 只需要第 1 步。
 
 > Reinstalling the APK invalidates the accessibility binding on some ROMs: the service stays listed as enabled but never receives `onServiceConnected`. Toggling it off and on again fixes it. `tools/deploy.sh` does this automatically for local development.
 >
@@ -298,6 +300,10 @@ Then, in order:
    **注视检测是小米专属且可选的**。需要 `com.xiaomi.aon` 与 Shizuku；取不到结果就退回纯亮屏计时，这是设计内的降级，不是故障。
 12. **The brightness floor fights auto-brightness by design.** The system keeps adjusting to ambient light, so you may see the brightness hover near the floor instead of staying exactly on it.
    **亮度下限与自动亮度会持续拉锯，这是机制本身的结果**。系统会按环境光持续调整，所以亮度可能在阈值附近小幅波动，而不是精确停在阈值上。
+13. **Debug Mode overwrites the developer option's previous state.** It writes `7` when a PC link is detected and `0` when it ends, exactly like ticking and unticking **Stay awake** by hand — a value you had set yourself is not restored. Wireless debugging does not count as a PC link (no USB enumeration), and a charge-only cable or charger never triggers it.
+   **调试模式会覆盖「不锁定屏幕」原有的勾选状态**。检测到连电脑时写 `7`、断开写 `0`，完全等同于手动勾选与取消——你自己设过的值不会被还原。无线调试不算"连电脑"（不发生 USB 枚举），只充电的线与充电器也不会触发。
+14. **Debug Mode needs Shizuku alive.** Without it the setting is left untouched and the detail page records why; it never reports success while the write did not land.
+   **调试模式依赖 Shizuku 在线**。没有它就不改设置，二级页会记下原因，写入没落地时绝不报成功。
 
 ---
 

@@ -12,11 +12,11 @@ import com.swissknife.core.BaseActivity
 import com.swissknife.core.Prefs
 import com.swissknife.core.ShizukuShell
 import com.swissknife.core.Tone
-import com.swissknife.dev.DevMode
+import com.swissknife.dev.DebugMode
 import com.swissknife.keepalive.KeepAliveService
 
 /**
- * 「开发模式」功能页。
+ * 「调试模式」功能页。
  *
  * 骨架与「极致省电」页完全同构（[BaseActivity.featurePage]），开关只在首页。
  *
@@ -31,7 +31,7 @@ import com.swissknife.keepalive.KeepAliveService
  * 只看"保持亮屏"会误判：用户本来就开着「不锁定屏幕」时，它一直是"已开启"，
  * 但那不是本功能做的。所以上面两行必须一起看。
  */
-class DevModeActivity : BaseActivity() {
+class DebugModeActivity : BaseActivity() {
 
     private lateinit var prefs: Prefs
 
@@ -66,7 +66,7 @@ class DevModeActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        DevMode.addListener(stateListener)
+        DebugMode.addListener(stateListener)
         if (!receiverRegistered) {
             try {
                 val filter = IntentFilter().apply {
@@ -87,7 +87,7 @@ class DevModeActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        DevMode.removeListener(stateListener)
+        DebugMode.removeListener(stateListener)
         if (receiverRegistered) {
             try {
                 unregisterReceiver(usbReceiver)
@@ -100,7 +100,7 @@ class DevModeActivity : BaseActivity() {
 
     private fun buildUi(): ScrollView {
         val page = featurePage(
-            getString(R.string.feature_dev_mode),
+            getString(R.string.feature_debug_mode),
             getString(R.string.dm_desc)
         )
 
@@ -152,7 +152,7 @@ class DevModeActivity : BaseActivity() {
     /** 先刷本地能立刻拿到的值，再异步问系统要三项事实。 */
     private fun refresh() {
         if (!::prefs.isInitialized) return
-        val enabled = prefs.devModeEnabled
+        val enabled = prefs.debugModeEnabled
         setStatus(
             switchValue,
             getString(if (enabled) R.string.dm_switch_on else R.string.dm_switch_off),
@@ -162,14 +162,14 @@ class DevModeActivity : BaseActivity() {
         setStatus(usbValue, getString(R.string.dm_reading), Tone.MUTED)
         setStatus(stayValue, getString(R.string.dm_reading), Tone.MUTED)
 
-        val last = prefs.devModeLastEvent
+        val last = prefs.debugModeLastEvent
         lastValue.text = getString(R.string.dm_last) + "：" +
                 (if (last.isBlank()) getString(R.string.dm_no_record) else last)
 
         applyAuth(shizukuValue, ShizukuShell.hasPermission())
         applyAuth(keepValue, KeepAliveService.isRunning(), R.string.keep_running, R.string.keep_stopped)
 
-        DevMode.queryState(this) { st ->
+        DebugMode.queryState(this) { st ->
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (st == null) {
@@ -195,11 +195,11 @@ class DevModeActivity : BaseActivity() {
                     if (st.usbStayOn) Tone.OK else Tone.MUTED
                 )
                 rawValue.text = getString(
-                    R.string.dm_raw, st.stayOn, DevMode.describeStayOn(st.stayOn)
+                    R.string.dm_raw, st.stayOn, DebugMode.describeStayOn(st.stayOn)
                 )
 
                 // 写入是异步的，最近动作可能在本次刷新之后才更新，这里再取一次
-                val latest = prefs.devModeLastEvent
+                val latest = prefs.debugModeLastEvent
                 lastValue.text = getString(R.string.dm_last) + "：" +
                         (if (latest.isBlank()) getString(R.string.dm_no_record) else latest)
             }
@@ -207,7 +207,7 @@ class DevModeActivity : BaseActivity() {
     }
 
     private companion object {
-        /** 同 `DevMode.ACTION_USB_STATE`：`UsbManager` 里的那个常量在 compileSdk 不可见。 */
+        /** 同 `DebugMode.ACTION_USB_STATE`：`UsbManager` 里的那个常量在 compileSdk 不可见。 */
         const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
     }
 }

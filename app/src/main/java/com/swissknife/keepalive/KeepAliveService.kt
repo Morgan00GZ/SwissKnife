@@ -20,7 +20,7 @@ import com.swissknife.ToggleReceiver
 import com.swissknife.access.ForegroundWatcherService
 import com.swissknife.core.Prefs
 import com.swissknife.core.ShizukuShell
-import com.swissknife.dev.DevMode
+import com.swissknife.dev.DebugMode
 import com.swissknife.esr.BrightGuard
 import com.swissknife.esr.EyeBreak
 import com.swissknife.net.Saver4G
@@ -102,8 +102,8 @@ class KeepAliveService : Service() {
         EyeBreak.attach(this)
         // 「最低亮度守护」：亮度 ContentObserver（开关关着时内部直接返回，零开销）
         BrightGuard.attach(this)
-        // 「开发模式」：USB 状态 / 电源插拔广播（开关关着且无遗留改写时连 shell 都不跑）
-        DevMode.attach(this)
+        // 「调试模式」：USB 状态 / 电源插拔广播（开关关着且无遗留改写时连 shell 都不跑）
+        DebugMode.attach(this)
 
         // 第 4 层：Doze 白名单。一条持久化的系统设置，重启不丢，比任何应用侧轮询都可靠。
         // 交给 Shizuku 执行；没授权就跳过——用户仍可在首页点「电池优化」手动放行。
@@ -141,7 +141,7 @@ class KeepAliveService : Service() {
 
     override fun onDestroy() {
         // 顺序与 attach 相反：先摘功能钩子，再清单例
-        DevMode.detach()
+        DebugMode.detach()
         EyeBreak.detach()
         BrightGuard.detach()
         Saver4G.detach()
@@ -200,7 +200,7 @@ class KeepAliveService : Service() {
 
         var running = 0
         if (prefs.saver4gEnabled) running++
-        if (prefs.devModeEnabled) running++
+        if (prefs.debugModeEnabled) running++
         if (prefs.forceScrollEnabled && a11yOn) running++
         if (prefs.eyeBreakEnabled && a11yOn) running++
         if (prefs.brightGuardEnabled && prefs.minBrightnessValue > 0 && hasChannel) running++

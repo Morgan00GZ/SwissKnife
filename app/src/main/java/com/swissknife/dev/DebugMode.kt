@@ -17,7 +17,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 「开发模式」的执行体：USB 调试打开、且真的连上电脑时，把屏幕设成保持常亮；
+ * 「调试模式」的执行体：USB 调试打开、且真的连上电脑时，把屏幕设成保持常亮；
  * 断开与电脑的连接就关回去。
  *
  * ## 为什么不是"插上线就开"
@@ -69,7 +69,7 @@ import java.util.Locale
  * 零轮询。只注册 USB_STATE / 电源插拔三个动态广播，事件驱动；
  * 开关关着、也没有遗留改写时**连 shell 都不跑**。
  */
-object DevMode {
+object DebugMode {
 
     private const val TAG = "SwissKnife"
 
@@ -209,7 +209,7 @@ object DevMode {
         val prefs = Prefs(app)
 
         // 功能关着且没有遗留改写 → 什么都不做（绝大多数广播走这里，零 shell）
-        if (!prefs.devModeEnabled && !prefs.stayAwakeActive) return
+        if (!prefs.debugModeEnabled && !prefs.stayAwakeActive) return
 
         if (!ShizukuShell.hasPermission()) {
             note(prefs, "失败：Shizuku 未连接（$reason）")
@@ -219,7 +219,7 @@ object DevMode {
         val adbEnabled = isAdbEnabled(app)
         // 调试没开就根本不用问 USB：省一次 dumpsys
         val usbLink = adbEnabled && readUsbLink()
-        val want = prefs.devModeEnabled && adbEnabled && usbLink
+        val want = prefs.debugModeEnabled && adbEnabled && usbLink
 
         val current = readStayOn(app)
         if (current < 0) {
@@ -367,7 +367,7 @@ object DevMode {
 
     private fun note(prefs: Prefs, text: String) {
         val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date())
-        prefs.devModeLastEvent = "$stamp $text"
+        prefs.debugModeLastEvent = "$stamp $text"
         log(text)
         listeners.forEach { cb ->
             try {
@@ -377,8 +377,8 @@ object DevMode {
         }
     }
 
-    /** 写 `watch.log`，带 `[开发模式]` 前缀。 */
+    /** 写 `watch.log`，带 `[调试模式]` 前缀。 */
     private fun log(msg: String) {
-        AppLog.watch(logCtx ?: host, msg, "开发模式")
+        AppLog.watch(logCtx ?: host, msg, "调试模式")
     }
 }

@@ -106,9 +106,9 @@
     <string name="sv_rule_5">5. 只作用于默认数据卡，双卡里的另一张不受影响</string>
     <string name="sv_rule_6">6. 关掉总开关会立即还原，不等省电退出；Shizuku 没连上时不会动网络，失败原因显示在「最近动作」里</string>
 
-    <!-- 功能：开发模式（USB 调试 + 连电脑 → 保持亮屏；断开还原） -->
-    <string name="feature_dev_mode">开发模式</string>
-    <string name="feature_dev_mode_desc">连电脑调试时保持屏幕常亮，拔线自动关闭</string>
+    <!-- 功能：调试模式（USB 调试 + 连电脑 → 保持亮屏；断开还原） -->
+    <string name="feature_debug_mode">调试模式</string>
+    <string name="feature_debug_mode_desc">连电脑调试时保持屏幕常亮，拔线自动关闭</string>
 
     <string name="dm_desc">调试时手机反复自动锁屏，每次都要重新解锁，很打断节奏。开启后，只要「USB 调试」已打开、并且数据线真的连上了电脑，本应用就把开发者选项里的「不锁定屏幕」打开；拔掉电脑就关掉。\n只插充电器或只有充电线不会触发——判据是系统的 USB 连接状态与调试服务，不是"有没有在充电"。</string>
     <string name="dm_switch">功能开关</string>

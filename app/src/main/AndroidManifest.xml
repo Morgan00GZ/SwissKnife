@@ -98,13 +98,13 @@
             android:exported="false"
             android:label="@string/feature_saver_4g" />
 
-        <!-- 「开发模式」功能页：USB 调试 + 连电脑 → 开发者选项里的「不锁定屏幕」。
+        <!-- 「调试模式」功能页：USB 调试 + 连电脑 → 开发者选项里的「不锁定屏幕」。
              不申请任何新权限：读 ADB 开关与当前值走公开的 Settings.Global，
              写系统设置走 Shizuku（shell 身份执行 settings put）。 -->
         <activity
-            android:name=".ui.DevModeActivity"
+            android:name=".ui.DebugModeActivity"
             android:exported="false"
-            android:label="@string/feature_dev_mode" />
+            android:label="@string/feature_debug_mode" />
 
         <!-- 「护眼休息」功能页：计时状态 + 调参（阈值）。开关在首页。 -->
         <activity

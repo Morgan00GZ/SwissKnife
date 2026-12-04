@@ -10,6 +10,62 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); version numbers 
 
 ---
 
+## [0.9] — 2026-12-04
+
+One new feature. **Debug Mode** keeps the screen awake while the phone is genuinely tethered to a
+computer with USB debugging on, and turns it back off the moment the link ends. It is the first
+feature whose trigger is "a PC is attached" rather than a system state, so most of the work went
+into telling a real PC link apart from a charger. No new permissions and no accessibility dependency:
+reads are permission-free, writes go through Shizuku.
+
+一个新增功能。**调试模式**：USB 调试打开、数据线真的连上电脑时让屏幕保持常亮，断开就关。
+这是第一个以"连着电脑"为触发条件的开关，所以大部分工作量在区分"电脑"与"充电器"。
+不新增权限、不依赖无障碍：读取不需要权限，写入走 Shizuku。
+
+### Added / 新增
+
+- **Debug Mode / 调试模式.** Three signals must agree before anything is written — `ADB_ENABLED` is 1,
+  `dumpsys usb` reports `connected=true` with `usb_data_status=enabled` and `data_role=device`, and
+  `init.svc.adbd` is `running`. Then `stay_on_while_plugged_in` is set to `7`, exactly like ticking
+  **Stay awake** in developer options; unplugging, turning USB debugging off, or turning the switch
+  off writes `0`. Chargers and charge-only cables never enumerate USB, so they never trigger it.
+  Verified on the test device: with a PC link present the two triggers both read true and the app
+  logs「已保持亮屏，无需改动」under the old "only top up the USB bit" rule — the simplify-to-7/0
+  rule replaced it the same day at the user's request.
+  **调试模式**。三个信号同时成立才写：`ADB_ENABLED` 为 1、`dumpsys usb` 显示已连接且数据为 device
+  角色、`adbd` 正在跑。之后把 `stay_on_while_plugged_in` 写成 `7`，等同于在开发者选项里勾上
+  「不锁定屏幕」；拔线、关 USB 调试或关开关写 `0`。充电器与只有充电功能的线不会枚举 USB，
+  因此不会误触发。真机已验证两个触发条件都成立；"只补 USB 位"的旧规则当天按用户要求改成了
+  简单直接的 7/0。
+- **A detail page built on the shared skeleton.** 功能开关 / USB 调试 / 电脑连接 / 保持亮屏 四行状态、
+  最近动作与系统原始值、Shizuku 与后台常驻两个依赖、五条用法，与其它功能页同构；
+  开关仍然只在首页。
+- **Notification segment.** While the app is the one holding the screen awake, the persistent
+  notification adds「保持亮屏中」; the running count includes this feature.
+  **通知段**：当"保持亮屏"是本应用写入的，常驻通知追加「保持亮屏中」，运行计数也把它算进去。
+- **No new permissions.** Reading `ADB_ENABLED` and the current bitmask needs none; writing needs
+  Shizuku, which the app already used.
+  **未新增权限**：读 ADB 开关与当前值不需要权限，写入用的是应用本来就有的 Shizuku 身份。
+
+### Changed / 变更
+
+- The feature was developed as 「开发模式」(0.9-dev) and renamed to 「调试模式」at release.
+  `Prefs` keys moved from `dev_mode_*` to `debug_mode_*`, with a read-time fallback so an existing
+  install keeps whatever switch state it had.
+  该功能开发期叫「开发模式」(0.9-dev)，发版时定名「调试模式」。`Prefs` 键由 `dev_mode_*` 改为
+  `debug_mode_*`，读取时保留旧键兜底，已有安装的开关状态不会丢。
+
+### Notes / 说明
+
+- It overwrites the developer option rather than restoring a previous value: `7` on link, `0` on
+  unlink. That is the deliberate contract, documented in the detail page.
+  它覆盖而不是还原开发者选项的原值：连上写 `7`、断开写 `0`。这是刻意约定的口径，二级页已写明。
+- Wiring debugging over Wi-Fi does not count as a PC link (no USB enumeration).
+  无线调试不算"连电脑"（不发生 USB 枚举）。
+- V55 (write/close loop on a real device) is still open — the user tests it by plugging and unplugging.
+
+---
+
 ## [0.8] — 2026-12-01
 
 No user-facing feature changes. Seven correctness fixes from a full source review, plus the

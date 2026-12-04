@@ -30,14 +30,21 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean(KEY_SAVER4G_ENABLED, v).apply()
 
     /**
-     * 「开发模式」功能开关：USB 调试打开且真的连上电脑时，让屏幕保持常亮。
+     * 「调试模式」功能开关：USB 调试打开且真的连上电脑时，让屏幕保持常亮。
      *
      * 注意它判的是**两个条件同时满足**，不是"插上线就开"——
-     * 只插充电线/充电器时不会动系统设置（判据见 `dev/DevMode.kt`）。
+     * 只插充电线/充电器时不会动系统设置（判据见 `dev/DebugMode.kt`）。
      */
-    var devModeEnabled: Boolean
-        get() = sp.getBoolean(KEY_DEV_MODE_ENABLED, false)
-        set(v) = sp.edit().putBoolean(KEY_DEV_MODE_ENABLED, v).apply()
+    var debugModeEnabled: Boolean
+        get() {
+            // 键名在 0.9 定版时由 dev 改成 debug。旧安装上如果已经打开过，
+            // 必须沿用旧值——否则升级后会悄悄回落到"关"，用户以为功能自己停了。
+            if (sp.contains(KEY_DEBUG_MODE_ENABLED)) {
+                return sp.getBoolean(KEY_DEBUG_MODE_ENABLED, false)
+            }
+            return sp.getBoolean(KEY_LEGACY_DEV_MODE_ENABLED, false)
+        }
+        set(v) = sp.edit().putBoolean(KEY_DEBUG_MODE_ENABLED, v).apply()
 
     /** 「护眼休息」功能开关：累计用眼到阈值弹出全屏休息浮窗。 */
     var eyeBreakEnabled: Boolean
@@ -67,7 +74,7 @@ class Prefs(context: Context) {
      */
     val anyFeatureEnabled: Boolean
         get() = forceScrollEnabled || saver4gEnabled || eyeBreakEnabled ||
-                brightGuardEnabled || clockBallEnabled || devModeEnabled
+                brightGuardEnabled || clockBallEnabled || debugModeEnabled
 
     // ---------------- 「极致省电」的运行态 ----------------
     //
@@ -105,7 +112,7 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_4G_LAST, "") ?: ""
         set(v) = sp.edit().putString(KEY_4G_LAST, v).apply()
 
-    // ---------------- 「开发模式」的运行态 ----------------
+    // ---------------- 「调试模式」的运行态 ----------------
     //
     // 行为是"插上写 7、拔掉写 0"（等同于勾选/取消开发者选项里的「不锁定屏幕」），
     // 不需要保存原值。唯一要落盘的是 active：
@@ -118,9 +125,14 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean(KEY_STAY_AWAKE_ACTIVE, v).apply()
 
     /** 最近一次动作描述，形如「12-04 15:20 已打开保持亮屏（USB 状态变化）」。 */
-    var devModeLastEvent: String
-        get() = sp.getString(KEY_DEV_MODE_LAST, "") ?: ""
-        set(v) = sp.edit().putString(KEY_DEV_MODE_LAST, v).apply()
+    var debugModeLastEvent: String
+        get() {
+            if (sp.contains(KEY_DEBUG_MODE_LAST)) {
+                return sp.getString(KEY_DEBUG_MODE_LAST, "") ?: ""
+            }
+            return sp.getString(KEY_LEGACY_DEV_MODE_LAST, "") ?: ""
+        }
+        set(v) = sp.edit().putString(KEY_DEBUG_MODE_LAST, v).apply()
 
     /** 当天累计补滑次数，跨天自动归零。 */
     var todayCount: Int
@@ -267,9 +279,13 @@ class Prefs(context: Context) {
 
         const val KEY_FS_ENABLED = "fs_enabled"
         const val KEY_SAVER4G_ENABLED = "saver4g_enabled"
-        const val KEY_DEV_MODE_ENABLED = "dev_mode_enabled"
+        const val KEY_DEBUG_MODE_ENABLED = "debug_mode_enabled"
         const val KEY_STAY_AWAKE_ACTIVE = "stay_awake_active"
-        const val KEY_DEV_MODE_LAST = "dev_mode_last_event"
+        const val KEY_DEBUG_MODE_LAST = "debug_mode_last_event"
+
+        /** 0.9 之前的旧键（那时功能叫「开发模式」），只用于迁移读取，不再写入。 */
+        private const val KEY_LEGACY_DEV_MODE_ENABLED = "dev_mode_enabled"
+        private const val KEY_LEGACY_DEV_MODE_LAST = "dev_mode_last_event"
         const val KEY_EYE_BREAK_ENABLED = "eye_break_enabled"
         const val KEY_BRIGHT_GUARD_ENABLED = "bright_guard_enabled"
         const val KEY_4G_ACTIVE = "cell4g_active"
