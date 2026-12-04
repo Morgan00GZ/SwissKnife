@@ -11,10 +11,12 @@ android {
         applicationId = "com.swissknife"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
+        // v0.8 已发版并打 tag；「开发模式」属下一版（0.9）的功能，
+        // 所以这里转到 0.9-dev / code 9（DEV-PLAYBOOK §18：新功能=下一版号，开发期带 -dev）。
+        versionCode = 9
         // 开发过程中的版本一律带 -dev 后缀，发版时去掉后缀并打 tag（用户 2026-11-30 指出本约定）。
         // 目的：装机后的包能一眼看出"这是没发版的开发包"，避免与 snapshots/ 里的正式包混淆。
-        versionName = "0.8"
+        versionName = "0.9-dev"
     }
 
     buildTypes {

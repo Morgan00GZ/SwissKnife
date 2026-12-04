@@ -107,24 +107,17 @@ class Prefs(context: Context) {
 
     // ---------------- 「开发模式」的运行态 ----------------
     //
-    // 与 4G 那套一样，这里也是一次**可恢复的改写**：
-    //   stayAwakeActive    当前"保持亮屏"是本应用写进去的（进程被杀后靠它记得要还原）
-    //   stayAwakeOriginal  改写前的系统值（`stay_on_while_plugged_in`），-1 表示未记录
-    //
-    // 不存"我写成了几"：目标值永远是 original | USB 位，可由两者推出，
-    // 多存一份只会多一处不同步的可能。
+    // 行为是"插上写 7、拔掉写 0"（等同于勾选/取消开发者选项里的「不锁定屏幕」），
+    // 不需要保存原值。唯一要落盘的是 active：
+    //   true = 本应用写过，关闭时该由本应用写 0；进程被杀后仍要知道这笔账。
+    // 没有它，功能从没生效过时也会去写 0，把用户自己勾的「不锁定屏幕」清掉。
 
-    /** 是否已由本应用打开"充电时保持亮屏"。 */
+    /** 是否已由本应用打开"保持亮屏"。 */
     var stayAwakeActive: Boolean
         get() = sp.getBoolean(KEY_STAY_AWAKE_ACTIVE, false)
         set(v) = sp.edit().putBoolean(KEY_STAY_AWAKE_ACTIVE, v).apply()
 
-    /** 改写前的系统原值；-1 表示未记录。 */
-    var stayAwakeOriginal: Int
-        get() = sp.getInt(KEY_STAY_AWAKE_ORIGINAL, -1)
-        set(v) = sp.edit().putInt(KEY_STAY_AWAKE_ORIGINAL, v).apply()
-
-    /** 最近一次动作描述，形如「12-04 15:20 已开启保持亮屏（USB 已连接）」。 */
+    /** 最近一次动作描述，形如「12-04 15:20 已打开保持亮屏（USB 状态变化）」。 */
     var devModeLastEvent: String
         get() = sp.getString(KEY_DEV_MODE_LAST, "") ?: ""
         set(v) = sp.edit().putString(KEY_DEV_MODE_LAST, v).apply()
@@ -276,7 +269,6 @@ class Prefs(context: Context) {
         const val KEY_SAVER4G_ENABLED = "saver4g_enabled"
         const val KEY_DEV_MODE_ENABLED = "dev_mode_enabled"
         const val KEY_STAY_AWAKE_ACTIVE = "stay_awake_active"
-        const val KEY_STAY_AWAKE_ORIGINAL = "stay_awake_original"
         const val KEY_DEV_MODE_LAST = "dev_mode_last_event"
         const val KEY_EYE_BREAK_ENABLED = "eye_break_enabled"
         const val KEY_BRIGHT_GUARD_ENABLED = "bright_guard_enabled"

@@ -125,7 +125,6 @@ class DevModeActivity : BaseActivity() {
                 getString(R.string.dm_rule_5)
             )
         )
-        page.footnote(getString(R.string.dm_footnote))
 
         return page.build()
     }
@@ -192,13 +191,7 @@ class DevModeActivity : BaseActivity() {
                 )
                 setStatus(
                     stayValue,
-                    getString(
-                        when {
-                            !st.usbStayOn -> R.string.dm_stay_off
-                            st.ownedByApp -> R.string.dm_stay_ours
-                            else -> R.string.dm_stay_preset
-                        }
-                    ),
+                    getString(if (st.usbStayOn) R.string.dm_stay_on else R.string.dm_stay_off),
                     if (st.usbStayOn) Tone.OK else Tone.MUTED
                 )
                 rawValue.text = getString(

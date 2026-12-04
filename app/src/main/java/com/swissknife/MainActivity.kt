@@ -286,7 +286,7 @@ class MainActivity : BaseActivity() {
             requiredAuth = { devModeAuth() },
             onToggle = { checked ->
                 prefs.devModeEnabled = checked
-                // 关掉时立即还原：拔线那一刻可能收不到广播（进程被冻结），不能等
+                // 关掉时立即关闭保持亮屏：拔线那一刻可能收不到广播（进程被冻结），不能等
                 DevMode.onSwitchChanged(this)
                 KeepAliveService.sync(this)
                 window.decorView.post { refresh() }

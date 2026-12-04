@@ -49,19 +49,25 @@ import java.util.Locale
  * `settings put global stay_on_while_plugged_in <位掩码>`，即开发者选项里的「不锁定屏幕」。
  * 位定义与 [BatteryManager] 一致：AC=1、USB=2、无线=4、底座=8。
  *
- * **只置 USB 位**（`原值 or 2`），不写 7：本功能的场景就是"连电脑调试"，
- * 没有理由顺手把"插充电器也常亮"打开——那正是用户想避免的。
+ * **行为就是"勾上 / 取消勾选"**（用户 2026-12-04 定的口径，不用"原值 or 位"那套）：
  *
- * ## 一次可恢复的改写
+ * - 两个条件满足 → 写 [TARGET_ON]（7，等于手动勾选「不锁定屏幕」）
+ * - 断开 / 关 USB 调试 / 关功能 → 写 [TARGET_OFF]（0，等于取消勾选）
  *
- * 写之前把系统原值落盘（[Prefs.stayAwakeOriginal]），断开时**写回原值**而不是写 0：
- * 用户本来就开着「不锁定屏幕」（真机实测原值 15）的情况下，关功能不该把他的设置抹掉。
- * 原值已经含 USB 位时不记还原点，直接当作"无需改动"。
+ * 因此会覆盖用户原有的勾选状态。这是用户明确要的简化：不做"原值已含 USB 位就跳过"
+ * 那种判断，插上就开、拔掉就关，行为可预测。
+ *
+ * ## 为什么要记一个 active 标记
+ *
+ * 只为一件事：**功能从没生效过时，不许去碰用户的设置**。
+ * 功能关着、也从没写过，却因为某个广播跑来写 0，会把用户自己勾的「不锁定屏幕」清掉。
+ * 所以 `stayAwakeActive` 只表示"我写过、关闭时该由我关回去"，[Prefs] 里要落盘
+ * （进程被冻结/杀死后仍要知道欠一次关闭）。
  *
  * ## 功耗
  *
  * 零轮询。只注册 USB_STATE / 电源插拔三个动态广播，事件驱动；
- * 且开关关着、也没有遗留改写时**连 shell 都不跑**。
+ * 开关关着、也没有遗留改写时**连 shell 都不跑**。
  */
 object DevMode {
 
@@ -76,10 +82,16 @@ object DevMode {
      */
     private const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
 
-    /** `BATTERY_PLUGGED_USB`：只在 USB 供电（连电脑）时保持亮屏。 */
+    /** "打开"写什么：AC|USB|无线|底座，等同于开发者选项里勾上「不锁定屏幕」。 */
+    private const val TARGET_ON = 7
+
+    /** "关闭"写什么：全不保持，等同于取消勾选。 */
+    private const val TARGET_OFF = 0
+
+    /** `BATTERY_PLUGGED_USB`：判断系统值里有没有 USB 位，仅用于界面显示。 */
     private const val PLUGGED_USB = BatteryManager.BATTERY_PLUGGED_USB
 
-    /** 二级页一次读到的四项事实。 */
+    /** 二级页一次读到的事实。 */
     data class DevState(
         /** USB 调试开关是否打开。 */
         val adbEnabled: Boolean,
@@ -88,14 +100,7 @@ object DevMode {
         /** `stay_on_while_plugged_in` 的系统值。 */
         val stayOn: Int,
         /** 该值里是否含 USB 位（即"USB 供电时保持亮屏"已生效）。 */
-        val usbStayOn: Boolean,
-        /**
-         * 这个"生效"是不是本应用写进去的。
-         *
-         * 为 false 而 [usbStayOn] 为 true 时，说明用户自己在开发者选项里勾了「不锁定屏幕」——
-         * 界面必须把这两种情况分开说，否则用户会以为"开关没起作用"（其实是不需要它动手）。
-         */
-        val ownedByApp: Boolean
+        val usbStayOn: Boolean
     )
 
     @Volatile
@@ -223,19 +228,11 @@ object DevMode {
         }
 
         if (want) {
-            // 已经是我们处理过的状态，且系统值没被外部改掉 → 安静返回
-            if (prefs.stayAwakeActive && current and PLUGGED_USB != 0) return
-            if (current and PLUGGED_USB != 0) {
-                // 用户本来就开着「不锁定屏幕」：不记还原点，免得关功能时抹掉他的设置
-                prefs.stayAwakeActive = false
-                note(prefs, "已保持亮屏，无需改动（$reason）")
-                return
-            }
-            val target = current or PLUGGED_USB
-            if (writeStayOn(app, target)) {
-                prefs.stayAwakeOriginal = current
+            // 已经写过、且系统值仍是我们设的 → 安静返回（插拔时同一状态不重复写）
+            if (prefs.stayAwakeActive && current == TARGET_ON) return
+            if (writeStayOn(app, TARGET_ON)) {
                 prefs.stayAwakeActive = true
-                note(prefs, "已开启保持亮屏（$reason）")
+                note(prefs, "已打开保持亮屏（$reason）")
                 KeepAliveService.refresh()
             } else {
                 note(prefs, "失败：写入未生效（$reason）")
@@ -243,18 +240,23 @@ object DevMode {
             return
         }
 
-        // 目标态是"关"，但当前仍是我们改过的状态 → 还原
+        // 目标态是"关"。只有本应用写过，才由本应用关回去；
+        // 从没生效过的功能不许碰用户的设置（否则一按开关就把人家勾好的清掉）
         if (!prefs.stayAwakeActive) return
-        val original = prefs.stayAwakeOriginal
-        val target = if (original >= 0) original else 0
-        if (writeStayOn(app, target)) {
+        if (current == TARGET_OFF) {
+            // 已经是关的（用户自己关了），只需把记账清掉，不必再写一次
+            prefs.stayAwakeActive = false
+            note(prefs, "已关闭保持亮屏（$reason）")
+            return
+        }
+        if (writeStayOn(app, TARGET_OFF)) {
             prefs.stayAwakeActive = false
             note(prefs, "已关闭保持亮屏（$reason）")
             KeepAliveService.refresh()
         } else {
-            // 还原失败必须保留 active：下一个入口会再试，
-            // 否则系统里会永远留着"USB 常亮"而应用再没有"我欠一次还原"的记录
-            note(prefs, "失败：还原未生效（$reason）")
+            // 关闭失败必须保留 active：下一个入口会再试，
+            // 否则系统里会永远留着"保持亮屏"而应用再没有"我欠一次关闭"的记录
+            note(prefs, "失败：关闭未生效（$reason）")
         }
     }
 
@@ -341,8 +343,7 @@ object DevMode {
                     adbEnabled = adbEnabled,
                     usbLink = usbLink,
                     stayOn = stayOn,
-                    usbStayOn = stayOn and PLUGGED_USB != 0,
-                    ownedByApp = Prefs(ctx).stayAwakeActive
+                    usbStayOn = stayOn and PLUGGED_USB != 0
                 )
             )
         }

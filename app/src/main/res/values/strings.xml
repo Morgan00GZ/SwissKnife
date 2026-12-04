@@ -108,9 +108,9 @@
 
     <!-- 功能：开发模式（USB 调试 + 连电脑 → 保持亮屏；断开还原） -->
     <string name="feature_dev_mode">开发模式</string>
-    <string name="feature_dev_mode_desc">连电脑调试时保持屏幕常亮，拔线自动还原</string>
+    <string name="feature_dev_mode_desc">连电脑调试时保持屏幕常亮，拔线自动关闭</string>
 
-    <string name="dm_desc">调试时手机反复自动锁屏，每次都要重新解锁，很打断节奏。开启后，只要「USB 调试」已打开、并且数据线真的连上了电脑，本应用就把开发者选项里的「不锁定屏幕」设成 USB 供电时保持亮屏；拔掉电脑就写回你原本的设置。\n只插充电器或只有充电线不会触发——判据是系统的 USB 连接状态与调试服务，不是"有没有在充电"。</string>
+    <string name="dm_desc">调试时手机反复自动锁屏，每次都要重新解锁，很打断节奏。开启后，只要「USB 调试」已打开、并且数据线真的连上了电脑，本应用就把开发者选项里的「不锁定屏幕」打开；拔掉电脑就关掉。\n只插充电器或只有充电线不会触发——判据是系统的 USB 连接状态与调试服务，不是"有没有在充电"。</string>
     <string name="dm_switch">功能开关</string>
     <string name="dm_switch_on">已开启</string>
     <string name="dm_switch_off">已关闭</string>
@@ -121,8 +121,7 @@
     <string name="dm_usb_on">已连接电脑</string>
     <string name="dm_usb_off">未连接</string>
     <string name="dm_stay">保持亮屏</string>
-    <string name="dm_stay_ours">已开启（本功能写入）</string>
-    <string name="dm_stay_preset">已开启（你本来就设了）</string>
+    <string name="dm_stay_on">已开启</string>
     <string name="dm_stay_off">未开启</string>
     <string name="dm_last">最近动作</string>
     <string name="dm_reading">读取中…</string>
@@ -130,10 +129,9 @@
     <string name="dm_raw">系统原值：stay_on_while_plugged_in = %1$d（%2$s）</string>
     <string name="dm_rule_1">1. 打开总开关（在首页），本功能才开始工作</string>
     <string name="dm_rule_2">2. 两个条件同时满足才会生效：① 开发者选项里的「USB 调试」已打开；② 数据线真的连到电脑。只插充电器、或只有充电线，都不会触发</string>
-    <string name="dm_rule_3">3. 生效时把「不锁定屏幕」改成只在 USB 供电时保持亮屏——不会顺手把充电器、无线充电也设成常亮</string>
-    <string name="dm_rule_4">4. 拔掉电脑、关掉 USB 调试、或关掉总开关：写回你原本的设置；你本来就开着「不锁定屏幕」时保持原样，不会被抹掉</string>
+    <string name="dm_rule_3">3. 生效时等同于在开发者选项里勾上「不锁定屏幕」；拔掉电脑等同于取消勾选</string>
+    <string name="dm_rule_4">4. 拔掉电脑、关掉 USB 调试、或关掉总开关：立即把「不锁定屏幕」关掉。注意这会覆盖你原来的勾选状态</string>
     <string name="dm_rule_5">5. 判断"连电脑"看的是系统 USB 连接状态与调试服务是否在跑，不看充电状态；Shizuku 没连上时不会改设置，失败原因显示在「最近动作」里</string>
-    <string name="dm_footnote">关于"你本来就设了"：如果开发者选项里的「不锁定屏幕」本来就被你勾着，本功能不会改动它，断开电脑时也不会替你关掉——那是你自己的设置。只有在它原本没开的情况下，本功能才会写入，并在断开时还原。</string>
 
     <!-- 无障碍服务。description 会显示在系统的无障碍授权页上，必须与实际行为一致：
          本服务承载悬浮球与休息浮窗窗口、接收窗口切换事件做保活心跳，
