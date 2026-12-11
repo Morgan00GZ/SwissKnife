@@ -30,19 +30,24 @@ import java.util.Locale
  * | 条件 | 读法 | 说明 |
  * |---|---|---|
  * | USB 调试已打开 | `Settings.Global.ADB_ENABLED` | 公开设置，应用直接可读，不需要权限 |
- * | 真的连上电脑 | `dumpsys usb` + `getprop init.svc.adbd` | 见下 |
+ * | 真的连上电脑 | `dumpsys usb` 的 `device_manager` | 见下 |
  *
- * 第二条拆成三件事一起看，缺一不算：
+ * 第二条拆成两件事，缺一不算：
  *
- * 1. `connected=true` —— USB 从设备已与 host 建立连接。**充电头/充电宝不会触发枚举**，
- *    所以这一条就把"充电器"排除了；
- * 2. `usb_data_status=enabled` 且当前端口 `data_role=device` —— 数据线是通的、
- *    手机处于从设备角色（只充电的线没有数据线芯，不会走到这里）；
- * 3. `init.svc.adbd` 为 `running` —— 调试守护真的在跑。只插线、没开调试时不成立。
+ * 1. `connected=true` —— 有设备插上（VBUS 检测到）；
+ * 2. **`configured=true`** —— USB 配置已由**主机下发 `SET_CONFIGURATION`** 完成。
+ *    这是"电脑"与"充电器"的真正分水岭：充电器不是 USB 主机，永远不会让这一位置真。
+ *    端口还必须是 `current_mode=ufp`（手机作从设备），插 OTG 外设时是 `dfp`，不算连电脑。
+ *
+ * ⚠️ **2026-12-11 修正**：原判据还要求 `init.svc.adbd == running`，并把
+ * `usb_data_status` / `data_role` 当作"数据线通"的证据。实测本机无线调试常开
+ * （`service.adb.tcp.port=5555`），adbd **常驻 running**，那条恒真；
+ * 插充电器时 `connected` 又会因接触抖动时真时假 —— 于是"同一个充电器有时开有时不开"。
+ * 现在只认 `configured`，并把 `usb_data_status` 从判据里去掉（它在充电器上同样是 enabled，没有区分力）。
  *
  * 实测（25098PN5AC / HyperOS，2026-12-04）：本机 `sys.usb.state` 是空的
  * （`sys.usb.config=adb` 只有配置没有状态），所以**不能**用那个属性当真值，
- * 必须走 `dumpsys usb`。它保留了 `getprop sys.usb.state` 作为老系统的兜底。
+ * 必须走 `dumpsys usb`；`getprop sys.usb.state` 只作为拿不到 dumpsys 时的兜底。
  *
  * ## 改的是哪个开关
  *
@@ -112,6 +117,23 @@ object DebugMode {
     /** 只用于写日志的上下文；入口可能早于 [attach]（首页开关先于服务创建）。 */
     @Volatile
     private var logCtx: Context? = null
+
+    /**
+     * 最近一次读到的 USB 原始判据，形如 `connected=true configured=true mode=ufp`。
+     * 只进日志，不进界面——排查"这次到底算不算连电脑"时，这是唯一能回答的数据。
+     */
+    @Volatile
+    private var lastUsbDetail = "-"
+
+    /**
+     * 上一次写进日志的判据串（去重）。
+     *
+     * 为什么要记：**不动作的事件原本不留任何痕迹**。用户报"插充电器有时会开有时不会"，
+     * 而"没开"的那几次在日志里完全空白，等于无法自证。现在每次对账都记一行原始值，
+     * 内容没变不重复写 —— 插充电器时翻日志就能看到 `configured=false`，不必等故障复现。
+     */
+    @Volatile
+    private var lastLoggedUsb = ""
 
     /** 状态变化回调（二级页用），回调在工作线程上，调用方自己切主线程。 */
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
@@ -218,8 +240,22 @@ object DebugMode {
 
         val adbEnabled = isAdbEnabled(app)
         // 调试没开就根本不用问 USB：省一次 dumpsys
-        val usbLink = adbEnabled && readUsbLink()
+        var usbLink = adbEnabled && readUsbLink()
+        // 插拔瞬间 dumpsys 会抖（connected 时真时假，用户实测"同一充电器有时开有时不开"）：
+        // 结果与当前记账不一致 = 马上要翻转状态，隔 400 ms 再确认一次，避免一次抖动就改系统设置。
+        // 这里在 Shizuku 的串行线程上，sleep 不碰界面。
+        if (adbEnabled && usbLink != prefs.stayAwakeActive) {
+            try {
+                Thread.sleep(400)
+            } catch (_: InterruptedException) {
+            }
+            usbLink = readUsbLink()
+        }
         val want = prefs.debugModeEnabled && adbEnabled && usbLink
+
+        // 每次对账都把原始判据留一行（内容没变不重复写）。这是"插充电器到底判成了什么"
+        // 唯一的取证途径：不动作的分支原本什么都不写。
+        logUsb("adb=$adbEnabled $lastUsbDetail")
 
         val current = readStayOn(app)
         if (current < 0) {
@@ -230,6 +266,7 @@ object DebugMode {
         if (want) {
             // 已经写过、且系统值仍是我们设的 → 安静返回（插拔时同一状态不重复写）
             if (prefs.stayAwakeActive && current == TARGET_ON) return
+            log("确认连电脑（$reason）：$lastUsbDetail")
             if (writeStayOn(app, TARGET_ON)) {
                 prefs.stayAwakeActive = true
                 note(prefs, "已打开保持亮屏（$reason）")
@@ -249,6 +286,7 @@ object DebugMode {
             note(prefs, "已关闭保持亮屏（$reason）")
             return
         }
+        log("判定已非电脑连接（$reason）：$lastUsbDetail")
         if (writeStayOn(app, TARGET_OFF)) {
             prefs.stayAwakeActive = false
             note(prefs, "已关闭保持亮屏（$reason）")
@@ -277,33 +315,62 @@ object DebugMode {
     }
 
     /**
-     * 是否真的连着电脑（见类注释的三条判据）。
+     * 是否真的连着电脑。
      *
-     * `dumpsys usb` 的格式各厂商有差异，所以缺某个字段时**不作为否决项**，
-     * 只有明确读到"没连/数据禁用/host 角色"才判否；完全读不到时退回 `sys.usb.state`。
+     * ## 判据（2026-12-11 修正：原判据会把充电器误判成电脑）
+     *
+     * | 条件 | 来源 | 为什么是它 |
+     * |---|---|---|
+     * | USB 调试已开 | `Settings.Global.ADB_ENABLED` | 用户的第一个前提 |
+     * | `connected=true` | `dumpsys usb` 的 `device_manager` | 有设备插上（VBUS 检测） |
+     * | **`configured=true`** | 同上 | **真正的分水岭**：USB 配置要由主机下发 `SET_CONFIGURATION` 才置位，充电器不是主机，永远到不了这一步 |
+     * | 端口 `current_mode=ufp` | 同上 | 手机是"从设备"；插 OTG 外设时是 `dfp`，那不是电脑 |
+     *
+     * ## 为什么删掉了 `init.svc.adbd == running`
+     *
+     * 本机无线调试常开（`service.adb.tcp.port=5555`），adbd **常驻 running**，
+     * 这条判据恒真、等于没有判据。2026-12-11 用户实测"插充电器也会打开屏幕常亮"，
+     * 根因就是它——插充电器时 `connected` 可能为真（接触抖动），
+     * 而 `usb_data_status` / `data_role` 在充电器上同样是正常值，最后一道 `adbd` 又恒真。
+     *
+     * ## 读不到就判否
+     *
+     * `dumpsys usb` 的格式各厂商有差异：取不到 `device_manager` 段时退回 `sys.usb.state`；
+     * 字段缺失一律按"不是电脑"处理 —— 宁可这次不开，也不要在充电器上把屏幕钉亮。
      */
     private fun readUsbLink(): Boolean {
         val dump = ShizukuShell.execSync("dumpsys usb")
-        if (dump != null && dump.isNotBlank()) {
-            if (!dump.contains("connected=true")) return false
-            if (dump.contains("usb_data_status=") && !dump.contains("usb_data_status=enabled")) {
-                return false
-            }
-            if (dump.contains("data_role=") &&
-                !Regex("""current_mode=ufp[\s\S]{0,240}?data_role=device""").containsMatchIn(dump)
-            ) {
-                return false
-            }
-            return adbdRunning()
-        }
-        // 老系统兜底：有些机型只有 sys.usb.state，值为 "mtp,adb" / "charging" 这类
-        val state = ShizukuShell.execSync("getprop sys.usb.state")?.trim().orEmpty()
-        return state.split(',').any { it.trim() == "adb" } && adbdRunning()
+        if (dump.isNullOrBlank()) return legacyUsbLink()
+        val dm = dump
+            .substringAfter("device_manager={", "")
+            .substringBefore("host_manager=")
+        if (dm.isBlank()) return legacyUsbLink()
+
+        val connected = Regex("""\bconnected=(true|false)""")
+            .find(dm)?.groupValues?.get(1)?.toBoolean() == true
+        val configured = Regex("""\bconfigured=(true|false)""")
+            .find(dm)?.groupValues?.get(1)?.toBoolean() == true
+        // 只在存在该字段时检查：老机型没有 port_manager 段
+        val mode = Regex("""current_mode=(\w+)""").find(dump)?.groupValues?.get(1)
+
+        lastUsbDetail = "connected=$connected configured=$configured mode=${mode ?: "-"}"
+
+        if (!connected || !configured) return false
+        if (mode != null && mode != "ufp") return false
+        return true
     }
 
-    /** 调试守护是否在跑。只插线不开调试时为 stopped，这一条用来排除"纯充电线"。 */
-    private fun adbdRunning(): Boolean =
-        ShizukuShell.execSync("getprop init.svc.adbd")?.trim() == "running"
+    /**
+     * 老系统兜底：没有 `device_manager` 段时，只能看 `sys.usb.state` 是否含 `adb`。
+     *
+     * 注意这是**弱判据**（本机该属性为空），只在拿不到 dumpsys 的机型上生效；
+     * `adb` 在 state 里出现，至少说明 USB 功能集包含调试接口，而不是纯充电。
+     */
+    private fun legacyUsbLink(): Boolean {
+        val state = ShizukuShell.execSync("getprop sys.usb.state")?.trim().orEmpty()
+        lastUsbDetail = "sys.usb.state=${state.ifBlank { "-" }}"
+        return state.split(',').any { it.trim() == "adb" }
+    }
 
     /**
      * 写设置并回读校验。
@@ -375,6 +442,18 @@ object DebugMode {
             } catch (_: Throwable) {
             }
         }
+    }
+
+    /**
+     * 写一行 USB 判据（内容与上次相同则跳过）。
+     *
+     * 存在的唯一理由：**不动作的分支原本什么都不写**。"插充电器没触发"在旧日志里是空白，
+     * 用户无法自证、我也无法复盘。现在充电器插上就能看到 `configured=false`，一眼定案。
+     */
+    private fun logUsb(detail: String) {
+        if (detail == lastLoggedUsb) return
+        lastLoggedUsb = detail
+        log("USB 判据：$detail")
     }
 
     /** 写 `watch.log`，带 `[调试模式]` 前缀。 */

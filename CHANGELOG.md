@@ -10,6 +10,61 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); version numbers 
 
 ---
 
+## [0.91] — 2026-12-11
+
+One reliability fix in Debug Mode: plugging a **charger** could wake the screen, and the same charger
+sometimes did and sometimes did not. The trigger test had a clause that is effectively always true on
+this device. It now requires the USB link to be **configured by a host**, which a charger can never cause.
+
+调试模式的一个可靠性修复：插**充电器**也可能把屏幕设成常亮，而且同一个充电器有时触发、有时不触发。
+根因是判据里有一条在这台机器上恒真。现在改为以"USB 是否真的被主机配置完成"为准，充电器永远做不到。
+
+### Fixed / 修复
+
+- **A charger was mistaken for a PC.** The old test required `init.svc.adbd == running`, but wireless
+  debugging is always on here (`service.adb.tcp.port=5555`), so adbd is always running — the clause
+  proved nothing. `usb_data_status=enabled` is also true on a charger, and `connected=true` is merely
+  "VBUS detected", which flickers with contact. The new test requires
+  `connected=true` **and `configured=true`** in `dumpsys usb`'s `device_manager`, plus
+  `current_mode=ufp`. `configured` is set only after the host sends `SET_CONFIGURATION`; a charger is
+  not a host and can never get there.
+  **充电器被当成电脑**。旧判据要求 `init.svc.adbd == running`，但本机无线调试常开、adbd 常驻运行，
+  这条证明不了任何事；`usb_data_status=enabled` 在充电器上同样成立；`connected=true` 只是"检测到 VBUS"，
+  随接触抖动。新判据要求 `dumpsys usb` 的 `device_manager` 里 `connected=true` **且 `configured=true`**，
+  端口 `current_mode=ufp`。`configured` 只有主机下发 `SET_CONFIGURATION` 后才置位，充电器做不到。
+- **Debounce.** When the verdict differs from the current state (i.e. about to flip), the USB state is
+  re-read once after 400 ms, so a single contact flicker does not rewrite a system setting.
+  **抖动确认**：判据与当前状态不一致（即将翻转）时，隔 400 ms 重读一次，避免一次接触抖动就改系统设置。
+
+### Added / 新增
+
+- **Every USB event now logs its raw verdict** (`USB 判据：adb=… connected=… configured=… mode=…`,
+  deduplicated). Previously a non-action left no trace at all, so "the charger did not trigger this
+  time" could not be verified. With this line, the answer is in the log whether or not it triggers.
+  **每次 USB 事件都记一行原始判据**（相同内容不重复）。此前"没触发"在日志里是空白，无法自证；
+  现在无论触发与否，都能从日志看到当时的 `configured` 值。
+
+### Evidence / 实证
+
+Device 25098PN5AC / HyperOS 4 / Android 17, 2026-12-11, user unplugged the PC, plugged a charger for
+about a minute, then plugged the PC back:
+
+```
+unplug PC   → adb=true connected=false configured=false mode=none  → wrote 0
+charger     → adb=true connected=false configured=false mode=dfp   → no action
+PC back     → adb=true connected=true  configured=false mode=ufp   → no action yet
+same second → adb=true connected=true  configured=true  mode=ufp   → wrote 7
+```
+
+No "opened keep-awake" entry appeared during the charger minute, and the value stayed 0.
+The PC link shows `connected=true` before `configured=true` — proof that `connected` alone would misfire.
+
+真机 25098PN5AC / HyperOS 4 / Android 17，2026-12-11：用户拔电脑 → 插充电器约一分钟 → 插回电脑。
+充电器期间没有任何「已打开保持亮屏」，值保持 0；插回电脑时先 `connected=true configured=false`，
+几百毫秒后才 `configured=true` —— 说明只看 `connected` 会误判。
+
+---
+
 ## [0.9] — 2026-12-04
 
 One new feature. **Debug Mode** keeps the screen awake while the phone is genuinely tethered to a

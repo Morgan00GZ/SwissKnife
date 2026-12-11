@@ -11,10 +11,11 @@ android {
         applicationId = "com.swissknife"
         minSdk = 26
         targetSdk = 35
-        // v0.9 定版（2026-12-04）：新增「调试模式」。
+        // v0.91（2026-12-11）：修复「调试模式」把充电器误判成电脑。
+        // 号用 0.91 而不是 0.10——后者容易被读成 0.1。code 仍取自该号（10）。
         // 发版号不带 -dev；下一个功能开工时按 DEV-PLAYBOOK §18 递增 versionCode 并转 <下一版>-dev。
-        versionCode = 9
-        versionName = "0.9"
+        versionCode = 10
+        versionName = "0.91"
     }
 
     buildTypes {
